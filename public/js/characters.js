@@ -11,8 +11,8 @@ import {
   askConfirm,
   escapeHtml,
   downloadFromApi,
-} from './api.js';
-import { prepareReferenceImage } from './image-prep.js';
+} from './api.js?v=3.0.1-1';
+import { prepareReferenceImage } from './image-prep.js?v=3.0.1-1';
 
 let editingOutfits = [];
 

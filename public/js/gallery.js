@@ -16,7 +16,9 @@ import {
   splitPromptTags,
   parseTagWeight,
   adjustPromptTagAtIndex,
-} from './api.js';
+  resolveItemNaturalMeta,
+  copyTextToClipboard,
+} from './api.js?v=3.0.1-1';
 
 let activeAlbumFilter = '__all__'; // '__all__' | '__uncat__' | albumId
 let galleryViewMode = 'images'; // 'images' | 'records'
@@ -25,8 +27,80 @@ let batchMode = false;
 let selectedIds = new Set();
 
 let lightboxItemId = '';
+let lightboxNaturalMeta = null;
 let lightboxCharacters = [];
 let editingBlocks = [];
+
+const ACTIVE_LLM_PRESET_KEY = 'nai-atelier-active-llm-preset';
+const ACTIVE_NAI_PRESET_KEY = 'nai-atelier-active-nai-preset';
+let selectedLlmPresetId = '';
+let selectedNaiPresetId = '';
+let currentLlmModels = [];
+let favsTargetMode = 'studio'; // 'studio' | 'nai'
+
+function makeClientPresetId(prefix = 'preset') {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function readStoredPresetId(key) {
+  try {
+    return localStorage.getItem(key) || '';
+  } catch {
+    return '';
+  }
+}
+
+function writeStoredPresetId(key, id) {
+  try {
+    if (id) localStorage.setItem(key, id);
+    else localStorage.removeItem(key);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function matchActiveLlmPresetId(cfg) {
+  const presets = cfg?.llm?.presets || [];
+  const savedId = selectedLlmPresetId || readStoredPresetId(ACTIVE_LLM_PRESET_KEY);
+  if (savedId && presets.some((p) => p.id === savedId)) return savedId;
+  const match = presets.find(
+    (p) =>
+      p.baseUrl === cfg?.llm?.baseUrl &&
+      p.model === cfg?.llm?.model &&
+      (p.apiKey || '') === (cfg?.llm?.apiKey || ''),
+  );
+  return match?.id || '';
+}
+
+function matchActiveNaiPresetId(cfg) {
+  const presets = cfg?.novelai?.presets || [];
+  const savedId = selectedNaiPresetId || readStoredPresetId(ACTIVE_NAI_PRESET_KEY);
+  if (savedId && presets.some((p) => p.id === savedId)) return savedId;
+  const match = presets.find(
+    (p) =>
+      p.model === cfg?.novelai?.model &&
+      (p.artistPrompt || '') === (cfg?.novelai?.artistPrompt || '') &&
+      (p.basePositive || '') === (cfg?.novelai?.basePositive || ''),
+  );
+  return match?.id || '';
+}
+
+const LB_MIN_SCALE = 0.08;
+const LB_MAX_SCALE = 6.0;
+const lbView = {
+  mode: 'fit', // 'fit' | 'width' | 'actual' | 'free'
+  scale: 1,
+  fitScale: 1,
+  panX: 0,
+  panY: 0,
+  natW: 0,
+  natH: 0,
+  expanded: false,
+};
+let lbResizeObserver = null;
 
 /* Gallery Filtering & Rendering ------------------------------------------- */
 
@@ -98,6 +172,9 @@ export function renderGallery() {
         .replace('nai-diffusion-', 'V')
         .replace('-full', '')
         .toUpperCase();
+      const meta = resolveItemNaturalMeta(item);
+      const slotText = meta.naturalText || item.prompt || item.filename;
+      const slotLabel = meta.naturalText ? '原词' : 'Tags';
       return `
         <article class="art-card ${isSelected ? 'is-selected' : ''}" data-art-id="${escapeHtml(item.id)}">
           <div class="art-thumb-wrap" data-open-art="${escapeHtml(item.id)}">
@@ -114,9 +191,13 @@ export function renderGallery() {
             </div>
           </div>
           <div class="art-info">
-            <p class="art-title" title="${escapeHtml(item.userText || item.prompt)}">
-              ${escapeHtml(item.userText || item.prompt || item.filename)}
+            <p class="art-title" title="${escapeHtml(meta.displayTitle)}">
+              ${escapeHtml(meta.displayTitle)}
             </p>
+            <div class="art-natural-slot ${meta.naturalText ? '' : 'is-direct'}" title="${escapeHtml(slotText)}">
+              <span class="art-natural-tag">${slotLabel}</span>
+              <p class="art-natural-text">${escapeHtml(slotText)}</p>
+            </div>
             <div class="art-sub">
               <span>${item.width || '?'}×${item.height || '?'}</span>
               <span>${escapeHtml(formatTime(item.createdAt))}</span>
@@ -179,10 +260,7 @@ function renderRecordsView(container) {
       (rec) => `
       <article class="panel-card">
         <div class="panel-head" style="flex-wrap: wrap;">
-          <div>
-            <strong>${escapeHtml(rec.title || rec.userText?.slice(0, 32) || '生成记录')}</strong>
-            <p class="help-text">${escapeHtml(rec.userText || '（手动/导入记录）')}</p>
-          </div>
+          <strong>${escapeHtml(rec.title || rec.userText?.slice(0, 32) || '生成记录')}</strong>
           <div class="inline-group">
             <span class="badge">${(rec.variants || []).length} 个 Tag 版本</span>
             ${
@@ -191,6 +269,23 @@ function renderRecordsView(container) {
                 : ''
             }
           </div>
+        </div>
+        <div class="natural-lang-card">
+          <div class="natural-lang-head">
+            <div class="inline-group">
+              <span class="natural-lang-title">用户输入（自然语言）</span>
+              <span class="badge badge-primary">原始记录</span>
+            </div>
+            ${
+              rec.userText
+                ? `<div class="inline-group">
+                    <button type="button" class="btn btn-sm btn-ghost" data-copy-rec-natural="${escapeHtml(rec.id)}">复制原词</button>
+                    <button type="button" class="btn btn-sm" data-reuse-rec-natural="${escapeHtml(rec.id)}">填入工坊</button>
+                  </div>`
+                : ''
+            }
+          </div>
+          <p class="natural-lang-body ${rec.userText ? '' : 'is-empty'}">${escapeHtml(rec.userText || '（手动 / 导入记录，无自然语言原词）')}</p>
         </div>
         <div class="slot-list">
           ${(rec.variants || [])
@@ -229,7 +324,179 @@ function renderRecordsView(container) {
     .join('');
 }
 
-/* Lightbox v3.0 (Tag Weight Chips + Multi-Char Coords + Source Img2Img) --- */
+/* Lightbox v3.0 (Zoom/Pan Reader + Natural Lang Panel + Tag Weight Chips) */
+
+function getLightboxViewportSize() {
+  const vp = document.getElementById('lb-viewport');
+  if (!vp) return { vw: 800, vh: 640 };
+  const rect = vp.getBoundingClientRect();
+  return { vw: Math.max(120, rect.width), vh: Math.max(120, rect.height) };
+}
+
+function clampLightboxPan() {
+  if (!lbView.natW || !lbView.natH) return;
+  const { vw, vh } = getLightboxViewportSize();
+  const dispW = lbView.natW * lbView.scale;
+  const dispH = lbView.natH * lbView.scale;
+  const bottomBarAllowance = 72;
+
+  if (dispW <= vw - 16) {
+    lbView.panX = 0;
+  } else {
+    const maxPanX = (dispW - vw) / 2 + 24;
+    lbView.panX = Math.max(-maxPanX, Math.min(maxPanX, lbView.panX));
+  }
+
+  if (dispH <= vh - 80) {
+    lbView.panY = Math.max(-24, Math.min(10, lbView.panY));
+  } else {
+    const maxDown = (dispH - vh) / 2 + 24;
+    const maxUp = (dispH - vh) / 2 + bottomBarAllowance;
+    lbView.panY = Math.max(-maxUp, Math.min(maxDown, lbView.panY));
+  }
+}
+
+function updateLightboxTransform() {
+  const img = document.getElementById('lb-image');
+  const vp = document.getElementById('lb-viewport');
+  const pctBtn = document.getElementById('btn-lb-zoom-reset');
+  if (!img) return;
+
+  img.style.transform = `translate3d(${lbView.panX.toFixed(1)}px, ${lbView.panY.toFixed(1)}px, 0) scale(${lbView.scale.toFixed(4)})`;
+
+  if (pctBtn) {
+    pctBtn.textContent = `${Math.round(lbView.scale * 100)}%`;
+  }
+
+  if (vp) {
+    const { vw, vh } = getLightboxViewportSize();
+    const isOverflowing =
+      lbView.natW * lbView.scale > vw + 2 || lbView.natH * lbView.scale > vh + 2;
+    const isZoomed = lbView.mode !== 'fit' && (lbView.scale > lbView.fitScale * 1.03 || isOverflowing);
+    vp.classList.toggle('is-zoomed', isZoomed);
+  }
+
+  const setActive = (id, active) => document.getElementById(id)?.classList.toggle('is-active', active);
+  setActive('btn-lb-zoom-fit', lbView.mode === 'fit');
+  setActive('btn-lb-zoom-width', lbView.mode === 'width');
+  setActive('btn-lb-zoom-actual', lbView.mode === 'actual');
+  setActive('btn-lb-toggle-inspector', lbView.expanded);
+}
+
+function computeLightboxFitScale() {
+  if (!lbView.natW || !lbView.natH) return 1;
+  const { vw, vh } = getLightboxViewportSize();
+  const s = Math.min((vw - 32) / lbView.natW, (vh - 76) / lbView.natH, 2.5);
+  return Math.max(LB_MIN_SCALE, s);
+}
+
+function applyLightboxPreset(mode = 'fit', anchorClient = null) {
+  if (!lbView.natW || !lbView.natH) return;
+  const { vw, vh } = getLightboxViewportSize();
+  lbView.fitScale = computeLightboxFitScale();
+  lbView.mode = mode;
+
+  if (mode === 'fit') {
+    lbView.scale = lbView.fitScale;
+    lbView.panX = 0;
+    lbView.panY = -12;
+  } else if (mode === 'width') {
+    const widthScale = Math.min(4.0, Math.max(LB_MIN_SCALE, (vw - 44) / lbView.natW));
+    lbView.scale = widthScale;
+    lbView.panX = 0;
+    const dispH = lbView.natH * widthScale;
+    if (anchorClient && dispH > vh - 40) {
+      const vpRect = document.getElementById('lb-viewport')?.getBoundingClientRect();
+      if (vpRect) {
+        const relY = anchorClient.y - (vpRect.top + vpRect.height / 2);
+        const oldScale = lbView.fitScale || 1;
+        lbView.panY = -((relY + 12) / oldScale) * widthScale;
+      } else {
+        lbView.panY = dispH / 2 - vh / 2 + 20;
+      }
+    } else if (dispH > vh - 40) {
+      lbView.panY = dispH / 2 - vh / 2 + 20;
+    } else {
+      lbView.panY = -12;
+    }
+  } else if (mode === 'actual') {
+    lbView.scale = 1;
+    lbView.panX = 0;
+    lbView.panY = lbView.natH > vh - 40 ? lbView.natH / 2 - vh / 2 + 20 : -12;
+  }
+
+  clampLightboxPan();
+  updateLightboxTransform();
+}
+
+function zoomLightboxAt(targetScale, clientX = null, clientY = null) {
+  if (!lbView.natW || !lbView.natH) return;
+  const vp = document.getElementById('lb-viewport');
+  const nextScale = Math.max(LB_MIN_SCALE, Math.min(LB_MAX_SCALE, targetScale));
+  const oldScale = lbView.scale || 1;
+  if (Math.abs(nextScale - oldScale) < 0.0005) return;
+
+  if (vp && clientX !== null && clientY !== null) {
+    const rect = vp.getBoundingClientRect();
+    const cx = clientX - (rect.left + rect.width / 2);
+    const cy = clientY - (rect.top + rect.height / 2);
+    lbView.panX = cx - ((cx - lbView.panX) / oldScale) * nextScale;
+    lbView.panY = cy - ((cy - lbView.panY) / oldScale) * nextScale;
+  } else {
+    lbView.panX = (lbView.panX / oldScale) * nextScale;
+    lbView.panY = (lbView.panY / oldScale) * nextScale;
+  }
+
+  lbView.scale = nextScale;
+  lbView.mode = Math.abs(nextScale - lbView.fitScale) < 0.01 ? 'fit' : 'free';
+  clampLightboxPan();
+  updateLightboxTransform();
+}
+
+function toggleLightboxInspector() {
+  const grid = document.getElementById('lb-grid');
+  lbView.expanded = !lbView.expanded;
+  grid?.classList.toggle('is-stage-expanded', lbView.expanded);
+  const toggleBtn = document.getElementById('btn-lb-toggle-inspector');
+  if (toggleBtn) toggleBtn.textContent = lbView.expanded ? '展开详情' : '全宽';
+  requestAnimationFrame(() => {
+    if (lbView.mode === 'fit' || lbView.mode === 'width') {
+      applyLightboxPreset(lbView.mode);
+    } else {
+      lbView.fitScale = computeLightboxFitScale();
+      clampLightboxPan();
+      updateLightboxTransform();
+    }
+  });
+}
+
+function syncLightboxNaturalLanguagePanel(item) {
+  const meta = resolveItemNaturalMeta(item);
+  lightboxNaturalMeta = meta;
+
+  const titleEl = document.getElementById('lb-title');
+  const badgeEl = document.getElementById('lb-natural-badge');
+  const textEl = document.getElementById('lb-user-text');
+  const copyBtn = document.getElementById('btn-lb-copy-natural');
+  const reuseBtn = document.getElementById('btn-lb-reuse-natural');
+
+  if (titleEl) {
+    titleEl.textContent = meta.displayTitle;
+    titleEl.title = meta.displayTitle;
+  }
+  if (badgeEl) {
+    badgeEl.className = meta.badgeClass;
+    badgeEl.textContent = meta.sourceLabel;
+  }
+  if (textEl) {
+    textEl.value = meta.naturalText;
+    textEl.placeholder = meta.isDirectTags
+      ? '该作品采用「跳过 LLM 直出 Tags」方式生成，未记录自然语言输入。'
+      : '该作品未记录自然语言输入。';
+  }
+  if (copyBtn) copyBtn.disabled = !meta.naturalText;
+  if (reuseBtn) reuseBtn.disabled = !meta.refillText;
+}
 
 export function openLightbox(itemId) {
   const item = state.history.find((h) => h.id === itemId);
@@ -237,8 +504,8 @@ export function openLightbox(itemId) {
   if (!item || !dialog) return;
 
   lightboxItemId = item.id;
-  document.getElementById('lb-image').src = item.url;
-  document.getElementById('lb-title').textContent = item.userText || item.filename;
+  syncLightboxNaturalLanguagePanel(item);
+
   document.getElementById('lb-prompt-edit').value = item.prompt || '';
   document.getElementById('lb-neg-edit').value = item.negativePrompt || '';
   document.getElementById('lb-album-select').value = item.albumId || '';
@@ -284,6 +551,27 @@ export function openLightbox(itemId) {
   renderLightboxCharacters();
 
   if (!dialog.open) dialog.showModal();
+
+  const img = document.getElementById('lb-image');
+  if (img) {
+    lbView.natW = Number(item.width) || 0;
+    lbView.natH = Number(item.height) || 0;
+    img.style.transform = 'none';
+    const onImgReady = () => {
+      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+        lbView.natW = img.naturalWidth;
+        lbView.natH = img.naturalHeight;
+      }
+      applyLightboxPreset('fit');
+    };
+    img.onload = onImgReady;
+    img.src = item.url;
+    if (img.complete && img.naturalWidth > 0) {
+      requestAnimationFrame(onImgReady);
+    } else if (lbView.natW && lbView.natH) {
+      requestAnimationFrame(() => applyLightboxPreset('fit'));
+    }
+  }
 }
 
 function stepLightbox(offset) {
@@ -432,7 +720,230 @@ async function openSyncModal() {
   }
 }
 
-/* Settings View & Prompt Block Editor ------------------------------------- */
+/* Settings Views (LLM Presets & NAI Presets) + Prompt Block Editor -------- */
+
+function updatePresetBadge(badgeId, presets, selectedId) {
+  const badge = document.getElementById(badgeId);
+  if (!badge) return;
+  const found = (presets || []).find((p) => p.id === selectedId);
+  if (found) {
+    badge.className = 'badge badge-ok';
+    badge.textContent = `当前：${found.name}`;
+  } else {
+    badge.className = 'badge';
+    badge.textContent = '未绑定预设';
+  }
+}
+
+function syncSettingsNaiSizePresetDropdown() {
+  const w = Number(document.getElementById('set-nai-width')?.value) || 832;
+  const h = Number(document.getElementById('set-nai-height')?.value) || 1216;
+  const key = `${w}x${h}`;
+  const presetEl = document.getElementById('set-nai-size-preset');
+  if (!presetEl) return;
+  presetEl.value = Array.from(presetEl.options).some((o) => o.value === key) ? key : 'custom';
+}
+
+function applySettingsNaiModelCapabilityUI() {
+  const modelId = document.getElementById('set-nai-model')?.value || 'nai-diffusion-5-full';
+  const cap = (state.capabilities.models || []).find((m) => m.id === modelId);
+  const stepsEl = document.getElementById('set-nai-steps');
+  const samplerEl = document.getElementById('set-nai-sampler');
+  const nsEl = document.getElementById('set-nai-noise-schedule');
+  const transEl = document.getElementById('set-nai-transparent-bg');
+  const hintEl = document.getElementById('set-nai-model-lock-hint');
+
+  const locks = [];
+  if (cap?.lockedSteps && stepsEl) {
+    stepsEl.value = String(cap.lockedSteps);
+    stepsEl.disabled = true;
+    locks.push(`锁定 ${cap.lockedSteps} 步`);
+  } else if (stepsEl) {
+    stepsEl.disabled = false;
+  }
+  if (cap?.lockedSampler && samplerEl) {
+    samplerEl.value = cap.lockedSampler;
+    samplerEl.disabled = true;
+    locks.push(`锁定 ${cap.lockedSampler}`);
+  } else if (samplerEl) {
+    samplerEl.disabled = false;
+  }
+  if (cap?.lockedNoiseSchedule && nsEl) {
+    nsEl.value = cap.lockedNoiseSchedule;
+    nsEl.disabled = true;
+    locks.push(`锁定 ${cap.lockedNoiseSchedule}`);
+  } else if (nsEl) {
+    nsEl.disabled = false;
+  }
+  if (transEl) {
+    transEl.disabled = cap ? !cap.supportsTransparentBackground : false;
+    if (cap && !cap.supportsTransparentBackground) transEl.checked = false;
+  }
+  if (hintEl) {
+    if (locks.length) {
+      hintEl.textContent = locks.join(' / ');
+      hintEl.hidden = false;
+    } else {
+      hintEl.hidden = true;
+    }
+  }
+}
+
+function fillNaiPresetFormFields(source) {
+  if (!source) return;
+  const setVal = (id, v) => {
+    const el = document.getElementById(id);
+    if (el && v !== undefined && v !== null) el.value = String(v);
+  };
+  const setChk = (id, v) => {
+    const el = document.getElementById(id);
+    if (el) el.checked = Boolean(v);
+  };
+
+  setVal('set-nai-model', source.model);
+  setVal('set-nai-width', source.width);
+  setVal('set-nai-height', source.height);
+  setVal('set-nai-steps', source.steps);
+  setVal('set-nai-scale', source.scale);
+  setVal('set-nai-sampler', source.sampler);
+  setVal('set-nai-noise-schedule', source.noiseSchedule);
+  setVal('set-nai-cfg-rescale', source.cfgRescale);
+  setVal('set-nai-seed', source.seed);
+  setVal('set-nai-quality-preset', source.qualityPresetId);
+  setVal('set-nai-uc-preset', source.ucPresetId);
+  setChk('set-nai-variety-boost', source.varietyBoost);
+  setChk('set-nai-transparent-bg', source.transparentBackground);
+  setChk('set-nai-legacy-quality', source.qualityToggle);
+  setVal('set-nai-artist-prompt', source.artistPrompt ?? '');
+  setVal('set-nai-base-positive', source.basePositive ?? '');
+  setVal('set-nai-negative-prompt', source.negativePrompt ?? '');
+
+  syncSettingsNaiSizePresetDropdown();
+  applySettingsNaiModelCapabilityUI();
+}
+
+function collectNaiPresetFieldsFromForm() {
+  return {
+    model: document.getElementById('set-nai-model')?.value || 'nai-diffusion-5-full',
+    width: Number(document.getElementById('set-nai-width')?.value) || 832,
+    height: Number(document.getElementById('set-nai-height')?.value) || 1216,
+    steps: Number(document.getElementById('set-nai-steps')?.value) || 28,
+    scale: Number(document.getElementById('set-nai-scale')?.value) || 5,
+    sampler: document.getElementById('set-nai-sampler')?.value || 'k_euler_ancestral',
+    noiseSchedule: document.getElementById('set-nai-noise-schedule')?.value || 'karras',
+    cfgRescale: Number(document.getElementById('set-nai-cfg-rescale')?.value) || 0,
+    seed: Number(document.getElementById('set-nai-seed')?.value ?? -1),
+    qualityPresetId: document.getElementById('set-nai-quality-preset')?.value || 'standard',
+    ucPresetId: document.getElementById('set-nai-uc-preset')?.value || 'heavy',
+    varietyBoost: Boolean(document.getElementById('set-nai-variety-boost')?.checked),
+    transparentBackground: Boolean(document.getElementById('set-nai-transparent-bg')?.checked),
+    qualityToggle: Boolean(document.getElementById('set-nai-legacy-quality')?.checked),
+    artistPrompt: document.getElementById('set-nai-artist-prompt')?.value || '',
+    basePositive: document.getElementById('set-nai-base-positive')?.value || '',
+    negativePrompt: document.getElementById('set-nai-negative-prompt')?.value || '',
+  };
+}
+
+function collectLlmFormPayload() {
+  return {
+    baseUrl: document.getElementById('set-llm-baseurl')?.value?.trim() || '',
+    apiKey: document.getElementById('set-llm-apikey')?.value?.trim() || '',
+    model: document.getElementById('set-llm-model')?.value?.trim() || '',
+    temperature: Number(document.getElementById('set-llm-temp')?.value),
+    topP: Number(document.getElementById('set-llm-topp')?.value),
+    maxTokens: Number(document.getElementById('set-llm-maxtokens')?.value),
+    reasoningEffort: document.getElementById('set-llm-reasoning')?.value || '',
+    timeoutSeconds: Number(document.getElementById('set-llm-timeout')?.value),
+    availableModels: [...currentLlmModels],
+    availableModelsBaseUrl: document.getElementById('set-llm-baseurl')?.value?.trim() || '',
+    structuredOutput: Boolean(document.getElementById('set-structured-output')?.checked),
+    promptBlocks: editingBlocks.map((b) => ({ ...b })),
+  };
+}
+
+function renderLlmModelPicker() {
+  const toggleBtn = document.getElementById('btn-toggle-llm-models');
+  const summaryEl = document.getElementById('llm-model-picker-summary');
+  const listEl = document.getElementById('llm-model-list');
+  const filterQ = (document.getElementById('llm-model-filter')?.value || '').trim().toLowerCase();
+  const activeModel = (document.getElementById('set-llm-model')?.value || '').trim();
+
+  if (toggleBtn) {
+    const pickerHidden = document.getElementById('llm-model-picker')?.hidden !== false;
+    toggleBtn.textContent = `${pickerHidden ? '▾' : '▴'} 列表 (${currentLlmModels.length})`;
+  }
+
+  const filtered = filterQ
+    ? currentLlmModels.filter((m) => m.toLowerCase().includes(filterQ))
+    : currentLlmModels;
+
+  if (summaryEl) {
+    summaryEl.textContent = filterQ
+      ? `筛选匹配 ${filtered.length} / ${currentLlmModels.length} 个模型（不受上方输入框影响）`
+      : `共 ${currentLlmModels.length} 个可用模型（不受上方输入框影响）`;
+  }
+
+  if (!listEl) return;
+  if (currentLlmModels.length === 0) {
+    listEl.innerHTML = `<p class="help-text" style="padding: 6px;">暂未拉取模型列表，请点击右侧「拉取列表」。</p>`;
+    return;
+  }
+  if (filtered.length === 0) {
+    listEl.innerHTML = `<p class="help-text" style="padding: 6px;">筛选词下没有匹配模型，可清空上方筛选框查看全部。</p>`;
+    return;
+  }
+
+  listEl.innerHTML = filtered
+    .map((m) => {
+      const isActive = m === activeModel;
+      return `<button type="button" class="llm-model-chip ${isActive ? 'is-active' : ''}" data-pick-llm-model="${escapeHtml(m)}">
+        <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(m)}</span>
+        ${isActive ? '<span class="llm-model-chip-mark">✓ 当前</span>' : ''}
+      </button>`;
+    })
+    .join('');
+}
+
+function syncLlmPresetDropdown(cfg) {
+  const presets = cfg?.llm?.presets || [];
+  selectedLlmPresetId = matchActiveLlmPresetId(cfg);
+  writeStoredPresetId(ACTIVE_LLM_PRESET_KEY, selectedLlmPresetId);
+
+  const sel = document.getElementById('set-llm-preset-select');
+  if (sel) {
+    sel.innerHTML =
+      `<option value="">（当前配置 / 未绑定预设）</option>` +
+      presets
+        .map(
+          (p) =>
+            `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${escapeHtml(p.model)})</option>`,
+        )
+        .join('');
+    sel.value = selectedLlmPresetId;
+  }
+  updatePresetBadge('llm-preset-status-badge', presets, selectedLlmPresetId);
+}
+
+function syncNaiPresetDropdown(cfg) {
+  const presets = cfg?.novelai?.presets || [];
+  selectedNaiPresetId = matchActiveNaiPresetId(cfg);
+  writeStoredPresetId(ACTIVE_NAI_PRESET_KEY, selectedNaiPresetId);
+
+  const sel = document.getElementById('set-nai-preset-select');
+  if (sel) {
+    sel.innerHTML =
+      `<option value="">（当前参数 / 未绑定预设）</option>` +
+      presets
+        .map(
+          (p) =>
+            `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${escapeHtml(p.model)})</option>`,
+        )
+        .join('');
+    sel.value = selectedNaiPresetId;
+  }
+  updatePresetBadge('nai-preset-status-badge', presets, selectedNaiPresetId);
+  emit('nai:presets-changed', { activeId: selectedNaiPresetId });
+}
 
 export function syncSettingsFromConfig() {
   const cfg = state.config;
@@ -455,31 +966,13 @@ export function syncSettingsFromConfig() {
   setVal('set-nai-baseurl', cfg.novelai.baseUrl);
   setVal('set-nai-apikey', cfg.novelai.apiKey);
   setVal('set-nai-timeout', cfg.novelai.timeoutSeconds);
+  fillNaiPresetFormFields(cfg.novelai);
 
-  const datalist = document.getElementById('llm-models-datalist');
-  if (datalist) {
-    datalist.innerHTML = (cfg.llm.availableModels || [])
-      .map((m) => `<option value="${escapeHtml(m)}"></option>`)
-      .join('');
-  }
+  currentLlmModels = Array.isArray(cfg.llm.availableModels) ? [...cfg.llm.availableModels] : [];
+  renderLlmModelPicker();
 
-  const llmPresetSel = document.getElementById('set-llm-preset-select');
-  if (llmPresetSel) {
-    llmPresetSel.innerHTML =
-      `<option value="">（选择已保存的 LLM 连接预设）</option>` +
-      (cfg.llm.presets || [])
-        .map((p, i) => `<option value="${i}">${escapeHtml(p.name)} (${escapeHtml(p.model)})</option>`)
-        .join('');
-  }
-
-  const naiPresetSel = document.getElementById('set-nai-preset-select');
-  if (naiPresetSel) {
-    naiPresetSel.innerHTML =
-      `<option value="">（选择已保存的 NovelAI 参数预设）</option>` +
-      (cfg.novelai.presets || [])
-        .map((p, i) => `<option value="${i}">${escapeHtml(p.name)} (${escapeHtml(p.model)})</option>`)
-        .join('');
-  }
+  syncLlmPresetDropdown(cfg);
+  syncNaiPresetDropdown(cfg);
 
   const promptPresetSel = document.getElementById('set-prompt-preset-select');
   if (promptPresetSel) {
@@ -489,8 +982,9 @@ export function syncSettingsFromConfig() {
           `<option value="${escapeHtml(p.id)}">${p.builtin ? '★ [内置] ' : ''}${escapeHtml(p.name)}</option>`,
       )
       .join('');
-    if (state.promptPresets.activeId) {
-      promptPresetSel.value = state.promptPresets.activeId;
+    const targetId = state.promptPresets.activeId || '';
+    if (targetId && Array.from(promptPresetSel.options).some((o) => o.value === targetId)) {
+      promptPresetSel.value = targetId;
     }
   }
 
@@ -762,6 +1256,23 @@ export function initGalleryAndSettings() {
 
   // Records actions
   document.getElementById('records-list')?.addEventListener('click', async (e) => {
+    const copyNatBtn = e.target.closest('[data-copy-rec-natural]');
+    if (copyNatBtn) {
+      const rec = state.records.find((r) => r.id === copyNatBtn.dataset.copyRecNatural);
+      if (rec?.userText) {
+        const ok = await copyTextToClipboard(rec.userText);
+        toast(ok ? '已复制自然语言原词。' : '复制失败，请手动选中复制。', ok ? 'success' : 'warn');
+      }
+      return;
+    }
+    const reuseNatBtn = e.target.closest('[data-reuse-rec-natural]');
+    if (reuseNatBtn) {
+      const rec = state.records.find((r) => r.id === reuseNatBtn.dataset.reuseRecNatural);
+      if (rec?.userText) {
+        emit('studio:reuse-natural', { text: rec.userText });
+      }
+      return;
+    }
     const openThumb = e.target.closest('[data-open-art]');
     if (openThumb) {
       openLightbox(openThumb.dataset.openArt);
@@ -819,12 +1330,124 @@ export function initGalleryAndSettings() {
     }
   });
 
-  // Lightbox v3 bindings
+  // Lightbox v3 bindings (zoom/pan reader + natural language panel)
   document.getElementById('btn-lb-close')?.addEventListener('click', () => {
     document.getElementById('lightbox-dialog')?.close();
   });
   document.getElementById('lb-prev')?.addEventListener('click', () => stepLightbox(-1));
   document.getElementById('lb-next')?.addEventListener('click', () => stepLightbox(1));
+
+  document.getElementById('btn-lb-zoom-out')?.addEventListener('click', () => {
+    zoomLightboxAt(lbView.scale / 1.25);
+  });
+  document.getElementById('btn-lb-zoom-in')?.addEventListener('click', () => {
+    zoomLightboxAt(lbView.scale * 1.25);
+  });
+  document.getElementById('btn-lb-zoom-reset')?.addEventListener('click', () => {
+    applyLightboxPreset('fit');
+  });
+  document.getElementById('btn-lb-zoom-fit')?.addEventListener('click', () => {
+    applyLightboxPreset('fit');
+  });
+  document.getElementById('btn-lb-zoom-width')?.addEventListener('click', () => {
+    applyLightboxPreset('width');
+  });
+  document.getElementById('btn-lb-zoom-actual')?.addEventListener('click', () => {
+    applyLightboxPreset('actual');
+  });
+  document.getElementById('btn-lb-toggle-inspector')?.addEventListener('click', toggleLightboxInspector);
+
+  const lbViewport = document.getElementById('lb-viewport');
+  if (lbViewport) {
+    lbViewport.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        const factor = Math.exp(-e.deltaY * 0.0016);
+        zoomLightboxAt(lbView.scale * factor, e.clientX, e.clientY);
+      },
+      { passive: false },
+    );
+
+    lbViewport.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || !lbView.natW) return;
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const originPanX = lbView.panX;
+      const originPanY = lbView.panY;
+      let moved = false;
+
+      lbViewport.setPointerCapture(e.pointerId);
+      const onMove = (ev) => {
+        const dx = ev.clientX - startX;
+        const dy = ev.clientY - startY;
+        if (!moved && Math.hypot(dx, dy) < 3) return;
+        moved = true;
+        lbViewport.classList.add('is-panning');
+        lbView.panX = originPanX + dx;
+        lbView.panY = originPanY + dy;
+        clampLightboxPan();
+        updateLightboxTransform();
+      };
+      const onUp = (ev) => {
+        try {
+          lbViewport.releasePointerCapture(ev.pointerId);
+        } catch {
+          // ignore
+        }
+        lbViewport.classList.remove('is-panning');
+        lbViewport.removeEventListener('pointermove', onMove);
+        lbViewport.removeEventListener('pointerup', onUp);
+        lbViewport.removeEventListener('pointercancel', onUp);
+      };
+      lbViewport.addEventListener('pointermove', onMove);
+      lbViewport.addEventListener('pointerup', onUp);
+      lbViewport.addEventListener('pointercancel', onUp);
+    });
+
+    lbViewport.addEventListener('dblclick', (e) => {
+      if (!lbView.natW || !lbView.natH) return;
+      if (lbView.mode === 'fit') {
+        const isWebtoon = lbView.natH / lbView.natW > 2.2;
+        if (isWebtoon) {
+          applyLightboxPreset('width', { x: e.clientX, y: e.clientY });
+        } else {
+          zoomLightboxAt(Math.max(lbView.fitScale * 2.1, 1), e.clientX, e.clientY);
+        }
+      } else {
+        applyLightboxPreset('fit');
+      }
+    });
+
+    if (typeof ResizeObserver !== 'undefined') {
+      lbResizeObserver?.disconnect();
+      lbResizeObserver = new ResizeObserver(() => {
+        if (!document.getElementById('lightbox-dialog')?.open || !lbView.natW) return;
+        if (lbView.mode === 'fit' || lbView.mode === 'width') {
+          applyLightboxPreset(lbView.mode);
+        } else {
+          lbView.fitScale = computeLightboxFitScale();
+          clampLightboxPan();
+          updateLightboxTransform();
+        }
+      });
+      lbResizeObserver.observe(lbViewport);
+    }
+  }
+
+  document.getElementById('btn-lb-copy-natural')?.addEventListener('click', async () => {
+    const text = lightboxNaturalMeta?.naturalText || '';
+    if (!text) return;
+    const ok = await copyTextToClipboard(text);
+    toast(ok ? '已复制自然语言原词。' : '复制失败，请手动选中复制。', ok ? 'success' : 'warn');
+  });
+
+  document.getElementById('btn-lb-reuse-natural')?.addEventListener('click', () => {
+    const text = lightboxNaturalMeta?.refillText || '';
+    if (!text) return;
+    document.getElementById('lightbox-dialog')?.close();
+    emit('studio:reuse-natural', { text });
+  });
 
   document.getElementById('lb-prompt-edit')?.addEventListener('input', renderLightboxWeightChips);
   document.getElementById('lb-weight-chips')?.addEventListener('click', (e) => {
@@ -966,8 +1589,14 @@ export function initGalleryAndSettings() {
     }
   });
 
-  // Prompt Favorites Modal
+  // Prompt Favorites Modal (shared by Studio and NAI Presets page)
   document.getElementById('btn-open-prompt-favs')?.addEventListener('click', () => {
+    favsTargetMode = 'studio';
+    renderFavsModal();
+    document.getElementById('prompt-favs-modal')?.showModal();
+  });
+  document.getElementById('btn-nai-open-prompt-favs')?.addEventListener('click', () => {
+    favsTargetMode = 'nai';
     renderFavsModal();
     document.getElementById('prompt-favs-modal')?.showModal();
   });
@@ -992,10 +1621,13 @@ export function initGalleryAndSettings() {
     if (applyBtn) {
       const p = state.promptFavs.find((f) => f.id === applyBtn.dataset.applyFav);
       if (p) {
-        if (p.positive) document.getElementById('studio-base-positive').value = p.positive;
-        if (p.negative) document.getElementById('studio-negative-prompt').value = p.negative;
+        const posId = favsTargetMode === 'nai' ? 'set-nai-base-positive' : 'studio-base-positive';
+        const negId = favsTargetMode === 'nai' ? 'set-nai-negative-prompt' : 'studio-negative-prompt';
+        const label = favsTargetMode === 'nai' ? 'NAI 预设底词' : '工坊固定底词';
+        if (p.positive) document.getElementById(posId).value = p.positive;
+        if (p.negative) document.getElementById(negId).value = p.negative;
         document.getElementById('prompt-favs-modal')?.close();
-        toast(`已将「${p.name}」填入工坊固定底词。`, 'success');
+        toast(`已将「${p.name}」填入${label}。`, 'success');
       }
       return;
     }
@@ -1108,37 +1740,259 @@ export function initGalleryAndSettings() {
     });
   });
 
+  // LLM Custom Model Picker (decoupled from #set-llm-model input text)
+  document.getElementById('set-llm-model')?.addEventListener('input', () => {
+    if (!document.getElementById('llm-model-picker')?.hidden) {
+      renderLlmModelPicker();
+    }
+  });
+
+  document.getElementById('btn-toggle-llm-models')?.addEventListener('click', () => {
+    const picker = document.getElementById('llm-model-picker');
+    if (!picker) return;
+    picker.hidden = !picker.hidden;
+    renderLlmModelPicker();
+    if (!picker.hidden) {
+      document.getElementById('llm-model-filter')?.focus();
+    }
+  });
+
+  document.getElementById('btn-close-llm-models')?.addEventListener('click', () => {
+    const picker = document.getElementById('llm-model-picker');
+    if (picker) picker.hidden = true;
+    renderLlmModelPicker();
+  });
+
+  document.getElementById('llm-model-filter')?.addEventListener('input', renderLlmModelPicker);
+
+  document.getElementById('llm-model-list')?.addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-pick-llm-model]');
+    if (!chip) return;
+    const modelInput = document.getElementById('set-llm-model');
+    if (modelInput) modelInput.value = chip.dataset.pickLlmModel;
+    renderLlmModelPicker();
+    toast(`已选择模型：${chip.dataset.pickLlmModel}（记得点击「覆盖保存」或「保存当前 LLM 接口配置」）`, 'info', 2800);
+  });
+
   document.getElementById('btn-fetch-llm-models')?.addEventListener('click', async () => {
     const baseUrl = document.getElementById('set-llm-baseurl').value.trim();
     const apiKey = document.getElementById('set-llm-apikey').value.trim();
+    const fetchBtn = document.getElementById('btn-fetch-llm-models');
+    if (fetchBtn) fetchBtn.disabled = true;
     try {
       const res = await api('POST', '/api/llm/models', { baseUrl, apiKey });
-      const models = res.models || [];
-      await api('POST', '/api/config', {
+      const models = Array.isArray(res.models) ? res.models : [];
+      currentLlmModels = models;
+
+      // 仅更新可用模型缓存，不覆盖当前未保存的表单字段
+      const saved = await api('POST', '/api/config', {
         llm: { availableModels: models, availableModelsBaseUrl: baseUrl },
-      }).then((saved) => {
-        state.config = saved.config;
-        syncSettingsFromConfig();
       });
-      toast(`成功拉取 ${models.length} 个可用模型！`, 'success');
+      state.config = saved.config;
+
+      const filterEl = document.getElementById('llm-model-filter');
+      if (filterEl) filterEl.value = '';
+      const picker = document.getElementById('llm-model-picker');
+      if (picker) picker.hidden = false;
+      renderLlmModelPicker();
+
+      toast(`成功拉取 ${models.length} 个可用模型！已在下方完整展开供选择。`, 'success');
+    } catch (error) {
+      toast(error.message, 'error');
+    } finally {
+      if (fetchBtn) fetchBtn.disabled = false;
+    }
+  });
+
+  document.getElementById('btn-save-llm-settings')?.addEventListener('click', async () => {
+    try {
+      const res = await api('POST', '/api/config', {
+        llm: collectLlmFormPayload(),
+      });
+      state.config = res.config;
+      emit('state:config');
+      toast('当前 LLM 接口配置已安全保存！', 'success');
     } catch (error) {
       toast(error.message, 'error');
     }
   });
 
-  document.getElementById('btn-save-all-settings')?.addEventListener('click', async () => {
+  // LLM Connection Presets (bound by stable preset.id)
+  document.getElementById('set-llm-preset-select')?.addEventListener('change', (e) => {
+    selectedLlmPresetId = e.target.value || '';
+    writeStoredPresetId(ACTIVE_LLM_PRESET_KEY, selectedLlmPresetId);
+    updatePresetBadge('llm-preset-status-badge', state.config?.llm?.presets || [], selectedLlmPresetId);
+  });
+
+  const saveNewLlmPreset = async () => {
+    const existing = (state.config?.llm?.presets || []).find((p) => p.id === selectedLlmPresetId);
+    const defaultName = existing
+      ? `${existing.name} 副本`
+      : document.getElementById('set-llm-model')?.value?.trim() || '';
+    const name = await askPrompt('另存为 LLM 预设', '请输入新预设名称（如 DeepSeek / Gemini Relay）：', defaultName);
+    if (!name) return;
+    const payload = collectLlmFormPayload();
+    const newId = makeClientPresetId('llm');
+    const presets = [
+      ...(state.config?.llm?.presets || []),
+      { id: newId, name, ...payload },
+    ];
+    try {
+      const res = await api('POST', '/api/config', { llm: { ...payload, presets } });
+      selectedLlmPresetId = newId;
+      writeStoredPresetId(ACTIVE_LLM_PRESET_KEY, newId);
+      state.config = res.config;
+      emit('state:config');
+      toast(`已新建并启用 LLM 预设「${name}」！`, 'success');
+    } catch (error) {
+      toast(error.message, 'error');
+    }
+  };
+
+  document.getElementById('btn-save-llm-preset')?.addEventListener('click', saveNewLlmPreset);
+
+  document.getElementById('btn-update-llm-preset')?.addEventListener('click', async () => {
+    const id = document.getElementById('set-llm-preset-select')?.value || selectedLlmPresetId;
+    const presets = [...(state.config?.llm?.presets || [])];
+    const idx = presets.findIndex((p) => p.id === id);
+    if (idx < 0) {
+      await saveNewLlmPreset();
+      return;
+    }
+    const target = presets[idx];
+    const payload = collectLlmFormPayload();
+    presets[idx] = { ...target, ...payload, id: target.id, name: target.name };
+    try {
+      const res = await api('POST', '/api/config', { llm: { ...payload, presets } });
+      selectedLlmPresetId = target.id;
+      writeStoredPresetId(ACTIVE_LLM_PRESET_KEY, target.id);
+      state.config = res.config;
+      emit('state:config');
+      toast(`已将改动覆盖保存到 LLM 预设「${target.name}」并同步生效！`, 'success');
+    } catch (error) {
+      toast(error.message, 'error');
+    }
+  });
+
+  document.getElementById('btn-apply-llm-preset')?.addEventListener('click', async () => {
+    const id = document.getElementById('set-llm-preset-select')?.value || '';
+    const p = (state.config?.llm?.presets || []).find((item) => item.id === id);
+    if (!p) return toast('请先选择一个已保存的 LLM 预设。', 'warn');
+    try {
+      const { id: _ignoreId, name: _ignoreName, ...applyFields } = p;
+      const res = await api('POST', '/api/config', { llm: applyFields });
+      selectedLlmPresetId = p.id;
+      writeStoredPresetId(ACTIVE_LLM_PRESET_KEY, p.id);
+      state.config = res.config;
+      emit('state:config');
+      toast(`已加载并应用 LLM 预设「${p.name}」。`, 'success');
+    } catch (error) {
+      toast(error.message, 'error');
+    }
+  });
+
+  document.getElementById('btn-rename-llm-preset')?.addEventListener('click', async () => {
+    const id = document.getElementById('set-llm-preset-select')?.value || '';
+    const presets = [...(state.config?.llm?.presets || [])];
+    const idx = presets.findIndex((p) => p.id === id);
+    if (idx < 0) return toast('请先选择一个要重命名的 LLM 预设。', 'warn');
+    const name = await askPrompt('重命名 LLM 预设', '请输入新名称：', presets[idx].name);
+    if (!name) return;
+    presets[idx] = { ...presets[idx], name };
+    try {
+      const res = await api('POST', '/api/config', { llm: { presets } });
+      selectedLlmPresetId = presets[idx].id;
+      writeStoredPresetId(ACTIVE_LLM_PRESET_KEY, selectedLlmPresetId);
+      state.config = res.config;
+      emit('state:config');
+      toast(`LLM 预设已重命名为「${name}」。`, 'success');
+    } catch (error) {
+      toast(error.message, 'error');
+    }
+  });
+
+  document.getElementById('btn-del-llm-preset')?.addEventListener('click', async () => {
+    const id = document.getElementById('set-llm-preset-select')?.value || '';
+    const presets = [...(state.config?.llm?.presets || [])];
+    const idx = presets.findIndex((p) => p.id === id);
+    if (idx < 0) return toast('请先选择一个要删除的 LLM 预设。', 'warn');
+    const ok = await askConfirm('删除 LLM 预设', `确定删除预设「${presets[idx].name}」吗？`);
+    if (!ok) return;
+    presets.splice(idx, 1);
+    try {
+      const res = await api('POST', '/api/config', { llm: { presets } });
+      selectedLlmPresetId = '';
+      writeStoredPresetId(ACTIVE_LLM_PRESET_KEY, '');
+      state.config = res.config;
+      emit('state:config');
+      toast('已删除 LLM 预设。');
+    } catch (error) {
+      toast(error.message, 'error');
+    }
+  });
+
+  // NAI Presets Workbench (artist prompt / quality tags / negative / sampler)
+  document.getElementById('set-nai-model')?.addEventListener('change', applySettingsNaiModelCapabilityUI);
+  document.getElementById('set-nai-size-preset')?.addEventListener('change', (e) => {
+    if (e.target.value === 'custom') return;
+    const [w, h] = e.target.value.split('x').map(Number);
+    if (w && h) {
+      document.getElementById('set-nai-width').value = String(w);
+      document.getElementById('set-nai-height').value = String(h);
+    }
+  });
+  for (const id of ['set-nai-width', 'set-nai-height']) {
+    document.getElementById(id)?.addEventListener('change', syncSettingsNaiSizePresetDropdown);
+  }
+  document.getElementById('btn-set-nai-swap-size')?.addEventListener('click', () => {
+    const wEl = document.getElementById('set-nai-width');
+    const hEl = document.getElementById('set-nai-height');
+    if (!wEl || !hEl) return;
+    const tmp = wEl.value;
+    wEl.value = hEl.value;
+    hEl.value = tmp;
+    syncSettingsNaiSizePresetDropdown();
+  });
+
+  document.getElementById('btn-pull-studio-nai')?.addEventListener('click', () => {
+    const draft = {
+      model: document.getElementById('studio-nai-model')?.value,
+      width: Number(document.getElementById('studio-width')?.value) || 832,
+      height: Number(document.getElementById('studio-height')?.value) || 1216,
+      steps: Number(document.getElementById('studio-steps')?.value) || 28,
+      scale: Number(document.getElementById('studio-scale')?.value) || 5,
+      sampler: document.getElementById('studio-sampler')?.value,
+      noiseSchedule: document.getElementById('studio-noise-schedule')?.value,
+      cfgRescale: Number(document.getElementById('studio-cfg-rescale')?.value) || 0,
+      seed: Number(document.getElementById('studio-seed')?.value ?? -1),
+      qualityPresetId: document.getElementById('studio-quality-preset')?.value,
+      ucPresetId: document.getElementById('studio-uc-preset')?.value,
+      varietyBoost: Boolean(document.getElementById('studio-variety-boost')?.checked),
+      transparentBackground: Boolean(document.getElementById('studio-transparent-bg')?.checked),
+      qualityToggle: Boolean(document.getElementById('studio-legacy-quality')?.checked),
+      artistPrompt: document.getElementById('studio-artist-prompt')?.value || '',
+      basePositive: document.getElementById('studio-base-positive')?.value || '',
+      negativePrompt: document.getElementById('studio-negative-prompt')?.value || '',
+    };
+    fillNaiPresetFormFields(draft);
+    toast('已将灵感工坊当前参数草稿同步至本界面。', 'info');
+  });
+
+  document.getElementById('btn-save-nai-defaults')?.addEventListener('click', async () => {
+    try {
+      const fields = collectNaiPresetFieldsFromForm();
+      const res = await api('POST', '/api/config', { novelai: fields });
+      state.config = res.config;
+      emit('state:config');
+      toast('已保存为当前生效默认参数并同步至灵感工坊！', 'success');
+    } catch (error) {
+      toast(error.message, 'error');
+    }
+  });
+
+  document.getElementById('btn-save-nai-api')?.addEventListener('click', async () => {
     try {
       const res = await api('POST', '/api/config', {
-        llm: {
-          baseUrl: document.getElementById('set-llm-baseurl').value.trim(),
-          apiKey: document.getElementById('set-llm-apikey').value.trim(),
-          model: document.getElementById('set-llm-model').value.trim(),
-          temperature: Number(document.getElementById('set-llm-temp').value),
-          topP: Number(document.getElementById('set-llm-topp').value),
-          maxTokens: Number(document.getElementById('set-llm-maxtokens').value),
-          reasoningEffort: document.getElementById('set-llm-reasoning').value,
-          timeoutSeconds: Number(document.getElementById('set-llm-timeout').value),
-        },
         novelai: {
           baseUrl: document.getElementById('set-nai-baseurl').value.trim(),
           apiKey: document.getElementById('set-nai-apikey').value.trim(),
@@ -1147,92 +2001,130 @@ export function initGalleryAndSettings() {
       });
       state.config = res.config;
       emit('state:config');
-      toast('全部接口配置已安全保存！', 'success');
+      toast('NovelAI 接口连接配置已安全保存！', 'success');
     } catch (error) {
       toast(error.message, 'error');
     }
   });
 
-  // LLM / NAI Connection Presets
-  document.getElementById('btn-save-llm-preset')?.addEventListener('click', async () => {
-    const name = await askPrompt('保存 LLM 接口预设', '请输入预设名称（如 DeepSeek / Gemini Relay）：');
+  document.getElementById('set-nai-preset-select')?.addEventListener('change', (e) => {
+    selectedNaiPresetId = e.target.value || '';
+    writeStoredPresetId(ACTIVE_NAI_PRESET_KEY, selectedNaiPresetId);
+    updatePresetBadge('nai-preset-status-badge', state.config?.novelai?.presets || [], selectedNaiPresetId);
+  });
+
+  const applyNaiPresetById = async (id) => {
+    const p = (state.config?.novelai?.presets || []).find((item) => item.id === id);
+    if (!p) return toast('请先选择一个已保存的 NovelAI 预设。', 'warn');
+    try {
+      const { id: _ignoreId, name: _ignoreName, ...applyFields } = p;
+      const res = await api('POST', '/api/config', { novelai: applyFields });
+      selectedNaiPresetId = p.id;
+      writeStoredPresetId(ACTIVE_NAI_PRESET_KEY, p.id);
+      state.config = res.config;
+      emit('state:config');
+      toast(`已加载并应用 NovelAI 预设「${p.name}」（画师串与质量词已同步至工坊）。`, 'success');
+    } catch (error) {
+      toast(error.message, 'error');
+    }
+  };
+
+  const saveNewNaiPreset = async () => {
+    const existing = (state.config?.novelai?.presets || []).find((p) => p.id === selectedNaiPresetId);
+    const defaultName = existing ? `${existing.name} 副本` : '';
+    const name = await askPrompt('另存为 NovelAI 预设', '请输入预设名称（保存当前画师串、质量词、负面词与采样参数）：', defaultName);
     if (!name) return;
-    const presets = [...(state.config?.llm?.presets || [])];
-    const entry = {
-      name,
-      baseUrl: document.getElementById('set-llm-baseurl').value.trim(),
-      apiKey: document.getElementById('set-llm-apikey').value.trim(),
-      model: document.getElementById('set-llm-model').value.trim(),
-      temperature: Number(document.getElementById('set-llm-temp').value),
-      topP: Number(document.getElementById('set-llm-topp').value),
-      maxTokens: Number(document.getElementById('set-llm-maxtokens').value),
-      reasoningEffort: document.getElementById('set-llm-reasoning').value,
-      timeoutSeconds: Number(document.getElementById('set-llm-timeout').value),
-      promptBlocks: editingBlocks,
-    };
-    const idx = presets.findIndex((p) => p.name === name);
-    if (idx >= 0) presets[idx] = entry;
-    else presets.push(entry);
-    const res = await api('POST', '/api/config', { llm: { presets } });
-    state.config = res.config;
-    syncSettingsFromConfig();
-    toast(`LLM 预设「${name}」已保存。`, 'success');
-  });
+    const fields = collectNaiPresetFieldsFromForm();
+    const newId = makeClientPresetId('nai');
+    const presets = [
+      ...(state.config?.novelai?.presets || []),
+      { id: newId, name, ...fields },
+    ];
+    try {
+      const res = await api('POST', '/api/config', { novelai: { ...fields, presets } });
+      selectedNaiPresetId = newId;
+      writeStoredPresetId(ACTIVE_NAI_PRESET_KEY, newId);
+      state.config = res.config;
+      emit('state:config');
+      toast(`已新建并启用 NovelAI 预设「${name}」！`, 'success');
+    } catch (error) {
+      toast(error.message, 'error');
+    }
+  };
 
-  document.getElementById('btn-apply-llm-preset')?.addEventListener('click', async () => {
-    const idx = Number(document.getElementById('set-llm-preset-select').value);
-    const p = state.config?.llm?.presets?.[idx];
-    if (!p) return toast('请先选择一个 LLM 预设。', 'warn');
-    const res = await api('POST', '/api/config', { llm: { ...p } });
-    state.config = res.config;
-    emit('state:config');
-    toast(`已切换至 LLM 预设「${p.name}」。`, 'success');
-  });
+  document.getElementById('btn-save-nai-preset')?.addEventListener('click', saveNewNaiPreset);
 
-  document.getElementById('btn-del-llm-preset')?.addEventListener('click', async () => {
-    const idx = Number(document.getElementById('set-llm-preset-select').value);
-    const presets = [...(state.config?.llm?.presets || [])];
-    if (!presets[idx]) return;
-    presets.splice(idx, 1);
-    const res = await api('POST', '/api/config', { llm: { presets } });
-    state.config = res.config;
-    syncSettingsFromConfig();
-    toast('已删除 LLM 预设。');
-  });
-
-  document.getElementById('btn-save-nai-preset')?.addEventListener('click', async () => {
-    const name = await askPrompt('保存 NovelAI 参数预设', '请输入预设名称（保存工坊当前采样与画风底词）：');
-    if (!name) return;
+  document.getElementById('btn-update-nai-preset')?.addEventListener('click', async () => {
+    const id = document.getElementById('set-nai-preset-select')?.value || selectedNaiPresetId;
     const presets = [...(state.config?.novelai?.presets || [])];
-    const entry = { ...state.config.novelai, name };
-    const idx = presets.findIndex((p) => p.name === name);
-    if (idx >= 0) presets[idx] = entry;
-    else presets.push(entry);
-    const res = await api('POST', '/api/config', { novelai: { presets } });
-    state.config = res.config;
-    syncSettingsFromConfig();
-    toast(`NovelAI 参数预设「${name}」已保存。`, 'success');
+    const idx = presets.findIndex((p) => p.id === id);
+    if (idx < 0) {
+      await saveNewNaiPreset();
+      return;
+    }
+    const target = presets[idx];
+    const fields = collectNaiPresetFieldsFromForm();
+    presets[idx] = { ...target, ...fields, id: target.id, name: target.name };
+    try {
+      const res = await api('POST', '/api/config', { novelai: { ...fields, presets } });
+      selectedNaiPresetId = target.id;
+      writeStoredPresetId(ACTIVE_NAI_PRESET_KEY, target.id);
+      state.config = res.config;
+      emit('state:config');
+      toast(`已将画师串、质量词与参数覆盖保存到「${target.name}」并同步生效！`, 'success');
+    } catch (error) {
+      toast(error.message, 'error');
+    }
   });
 
-  document.getElementById('btn-apply-nai-preset')?.addEventListener('click', async () => {
-    const idx = Number(document.getElementById('set-nai-preset-select').value);
-    const p = state.config?.novelai?.presets?.[idx];
-    if (!p) return toast('请先选择一个 NovelAI 预设。', 'warn');
-    const res = await api('POST', '/api/config', { novelai: { ...p } });
-    state.config = res.config;
-    emit('state:config');
-    toast(`已应用 NovelAI 预设「${p.name}」。`, 'success');
+  document.getElementById('btn-apply-nai-preset')?.addEventListener('click', () => {
+    const id = document.getElementById('set-nai-preset-select')?.value || '';
+    void applyNaiPresetById(id);
+  });
+
+  document.getElementById('btn-rename-nai-preset')?.addEventListener('click', async () => {
+    const id = document.getElementById('set-nai-preset-select')?.value || '';
+    const presets = [...(state.config?.novelai?.presets || [])];
+    const idx = presets.findIndex((p) => p.id === id);
+    if (idx < 0) return toast('请先选择一个要重命名的 NovelAI 预设。', 'warn');
+    const name = await askPrompt('重命名 NovelAI 预设', '请输入新名称：', presets[idx].name);
+    if (!name) return;
+    presets[idx] = { ...presets[idx], name };
+    try {
+      const res = await api('POST', '/api/config', { novelai: { presets } });
+      selectedNaiPresetId = presets[idx].id;
+      writeStoredPresetId(ACTIVE_NAI_PRESET_KEY, selectedNaiPresetId);
+      state.config = res.config;
+      emit('state:config');
+      toast(`NovelAI 预设已重命名为「${name}」。`, 'success');
+    } catch (error) {
+      toast(error.message, 'error');
+    }
   });
 
   document.getElementById('btn-del-nai-preset')?.addEventListener('click', async () => {
-    const idx = Number(document.getElementById('set-nai-preset-select').value);
+    const id = document.getElementById('set-nai-preset-select')?.value || '';
     const presets = [...(state.config?.novelai?.presets || [])];
-    if (!presets[idx]) return;
+    const idx = presets.findIndex((p) => p.id === id);
+    if (idx < 0) return toast('请先选择一个要删除的 NovelAI 预设。', 'warn');
+    const ok = await askConfirm('删除 NovelAI 预设', `确定删除预设「${presets[idx].name}」吗？`);
+    if (!ok) return;
     presets.splice(idx, 1);
-    const res = await api('POST', '/api/config', { novelai: { presets } });
-    state.config = res.config;
-    syncSettingsFromConfig();
-    toast('已删除 NovelAI 预设。');
+    try {
+      const res = await api('POST', '/api/config', { novelai: { presets } });
+      selectedNaiPresetId = '';
+      writeStoredPresetId(ACTIVE_NAI_PRESET_KEY, '');
+      state.config = res.config;
+      emit('state:config');
+      toast('已删除 NovelAI 预设。');
+    } catch (error) {
+      toast(error.message, 'error');
+    }
+  });
+
+  on('nai:apply-preset-id', (id) => void applyNaiPresetById(id));
+  on('nai:open-with-studio-draft', (draft) => {
+    fillNaiPresetFormFields(draft);
   });
 
   // Diagnostics
@@ -1384,7 +2276,7 @@ export function initGalleryAndSettings() {
     }
   });
 
-  // Keyboard navigation in Lightbox
+  // Keyboard navigation & zoom shortcuts in Lightbox
   window.addEventListener('keydown', (e) => {
     const lb = document.getElementById('lightbox-dialog');
     if (!lb?.open) return;
@@ -1395,6 +2287,32 @@ export function initGalleryAndSettings() {
     } else if (e.key === 'ArrowRight') {
       e.preventDefault();
       stepLightbox(1);
+    } else if (e.key === '+' || e.key === '=') {
+      e.preventDefault();
+      zoomLightboxAt(lbView.scale * 1.25);
+    } else if (e.key === '-' || e.key === '_') {
+      e.preventDefault();
+      zoomLightboxAt(lbView.scale / 1.25);
+    } else if (e.key === '0') {
+      e.preventDefault();
+      applyLightboxPreset('fit');
+    } else if (e.key === '1') {
+      e.preventDefault();
+      applyLightboxPreset('actual');
+    } else if (e.key === 'w' || e.key === 'W') {
+      e.preventDefault();
+      applyLightboxPreset('width');
+    } else if (e.key === 'f' || e.key === 'F') {
+      e.preventDefault();
+      toggleLightboxInspector();
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const { vh } = getLightboxViewportSize();
+      if (lbView.natH * lbView.scale > vh - 40) {
+        e.preventDefault();
+        lbView.panY += e.key === 'ArrowUp' ? 140 : -140;
+        clampLightboxPan();
+        updateLightboxTransform();
+      }
     }
   });
 

@@ -10,8 +10,10 @@ import {
   toast,
   escapeHtml,
   getModelCapability,
-} from './api.js';
-import { prepareReferenceImage, prepareImg2ImgCanvas } from './image-prep.js';
+  resolveItemNaturalMeta,
+  copyTextToClipboard,
+} from './api.js?v=3.0.1-1';
+import { prepareReferenceImage, prepareImg2ImgCanvas } from './image-prep.js?v=3.0.1-1';
 
 let pollTimer = null;
 let lastRunningIds = new Set();
@@ -22,28 +24,39 @@ function uid() {
 
 /* Studio Parameters & Model Capability Locking ---------------------------- */
 
+function toList(value) {
+  if (Array.isArray(value)) return value;
+  if (value && typeof value === 'object') return Object.values(value);
+  return [];
+}
+
 export function populateStudioCapabilities() {
   const modelSelect = document.getElementById('studio-nai-model');
+  const setNaiModelSelect = document.getElementById('set-nai-model');
   const lbModelSelect = document.getElementById('lb-rerender-model');
   const qualSelect = document.getElementById('studio-quality-preset');
+  const setQualSelect = document.getElementById('set-nai-quality-preset');
   const ucSelect = document.getElementById('studio-uc-preset');
+  const setUcSelect = document.getElementById('set-nai-uc-preset');
 
-  const modelsHtml = state.capabilities.models
+  const modelsHtml = toList(state.capabilities.models)
     .map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.label)} (${escapeHtml(m.id)})</option>`)
     .join('');
   if (modelSelect) modelSelect.innerHTML = modelsHtml;
+  if (setNaiModelSelect) setNaiModelSelect.innerHTML = modelsHtml;
   if (lbModelSelect) lbModelSelect.innerHTML = modelsHtml;
 
-  if (qualSelect) {
-    qualSelect.innerHTML = state.capabilities.qualityPresets
-      .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.label)}</option>`)
-      .join('');
-  }
-  if (ucSelect) {
-    ucSelect.innerHTML = state.capabilities.ucPresets
-      .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.label)}</option>`)
-      .join('');
-  }
+  const qualHtml = toList(state.capabilities.qualityPresets)
+    .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.label)}</option>`)
+    .join('');
+  if (qualSelect) qualSelect.innerHTML = qualHtml;
+  if (setQualSelect) setQualSelect.innerHTML = qualHtml;
+
+  const ucHtml = toList(state.capabilities.ucPresets)
+    .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.label)}</option>`)
+    .join('');
+  if (ucSelect) ucSelect.innerHTML = ucHtml;
+  if (setUcSelect) setUcSelect.innerHTML = ucHtml;
 }
 
 export function syncStudioFromConfig() {
@@ -105,7 +118,8 @@ export function syncPromptPresetDropdown() {
           `<option value="${escapeHtml(p.id)}">${p.builtin ? '★ ' : ''}${escapeHtml(p.name)}</option>`,
       )
       .join('');
-  sel.value = state.promptPresets.activeId || '';
+  const targetId = state.promptPresets.activeId || '';
+  sel.value = Array.from(sel.options).some((o) => o.value === targetId) ? targetId : '';
 }
 
 export function syncAlbumDropdowns() {
@@ -183,7 +197,26 @@ function applyModelCapabilityUI() {
   updateGenerateButtonSubtext();
 }
 
-function collectStudioOverrides() {
+export function syncStudioNaiPresetDropdown(activeId = '') {
+  const sel = document.getElementById('studio-nai-preset');
+  if (!sel) return;
+  const presets = state.config?.novelai?.presets || [];
+  sel.innerHTML =
+    `<option value="">（当前参数 / 未绑定预设）</option>` +
+    presets
+      .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`)
+      .join('');
+  const desired = activeId || sel.dataset.activePresetId || '';
+  if (desired && Array.from(sel.options).some((o) => o.value === desired)) {
+    sel.value = desired;
+    sel.dataset.activePresetId = desired;
+  } else {
+    sel.value = '';
+    sel.dataset.activePresetId = '';
+  }
+}
+
+export function collectStudioOverrides() {
   return {
     model: document.getElementById('studio-nai-model')?.value || 'nai-diffusion-5-full',
     width: Number(document.getElementById('studio-width')?.value) || 832,
@@ -566,11 +599,17 @@ export function renderStudioStage() {
   const imgEl = document.getElementById('hero-preview-img');
   const actionsEl = document.getElementById('hero-overlay-actions');
   const stripEl = document.getElementById('studio-filmstrip');
+  const natCard = document.getElementById('studio-hero-natural-card');
+  const natBadge = document.getElementById('hero-natural-badge');
+  const natText = document.getElementById('hero-natural-text');
+  const copyNatBtn = document.getElementById('btn-hero-copy-natural');
+  const fillNatBtn = document.getElementById('btn-hero-fill-natural');
 
   if (!hero) {
     if (emptyEl) emptyEl.hidden = false;
     if (imgEl) imgEl.hidden = true;
     if (actionsEl) actionsEl.hidden = true;
+    if (natCard) natCard.hidden = true;
   } else {
     if (emptyEl) emptyEl.hidden = true;
     if (imgEl) {
@@ -578,6 +617,21 @@ export function renderStudioStage() {
       imgEl.src = hero.url;
     }
     if (actionsEl) actionsEl.hidden = false;
+    if (natCard && natBadge && natText) {
+      const meta = resolveItemNaturalMeta(hero);
+      natCard.hidden = false;
+      natBadge.className = meta.badgeClass;
+      natBadge.textContent = meta.sourceLabel;
+      const hasNatural = Boolean(meta.naturalText);
+      natText.textContent = hasNatural
+        ? meta.naturalText
+        : meta.isDirectTags
+          ? '该作品采用「跳过 LLM 直出 Tags」方式生成，未记录自然语言描述。'
+          : '该作品未记录自然语言输入。';
+      natText.classList.toggle('is-empty', !hasNatural);
+      if (copyNatBtn) copyNatBtn.disabled = !hasNatural;
+      if (fillNatBtn) fillNatBtn.disabled = !meta.refillText;
+    }
   }
 
   if (stripEl) {
@@ -794,10 +848,17 @@ async function submitStudioGeneration() {
 /* Event Wiring ------------------------------------------------------------ */
 
 export function initStudio() {
-  // 左侧参数栏折叠
+  // 左侧参数栏折叠/展开（固定在工坊内部，不引起顶栏跳动）
+  const syncRailState = (collapsed) => {
+    document.getElementById('studio-layout')?.classList.toggle('is-rail-collapsed', collapsed);
+    const expandBtn = document.getElementById('btn-expand-rail');
+    if (expandBtn) expandBtn.hidden = !collapsed;
+  };
   document.getElementById('btn-toggle-rail')?.addEventListener('click', () => {
-    document.getElementById('studio-layout')?.classList.toggle('is-rail-collapsed');
+    const layout = document.getElementById('studio-layout');
+    syncRailState(!layout?.classList.contains('is-rail-collapsed'));
   });
+  document.getElementById('btn-expand-rail')?.addEventListener('click', () => syncRailState(false));
 
   document.getElementById('studio-nai-model')?.addEventListener('change', applyModelCapabilityUI);
 
@@ -833,7 +894,19 @@ export function initStudio() {
   });
 
   document.getElementById('studio-goto-presets')?.addEventListener('click', () => {
-    emit('nav:switch', 'settings');
+    emit('nav:switch', 'llm-settings');
+  });
+
+  document.getElementById('studio-goto-nai-presets')?.addEventListener('click', () => {
+    emit('nai:open-with-studio-draft', collectStudioOverrides());
+    emit('nav:switch', 'nai-settings');
+  });
+
+  document.getElementById('studio-nai-preset')?.addEventListener('change', (e) => {
+    const id = e.target.value;
+    if (!id) return;
+    e.target.dataset.activePresetId = id;
+    emit('nai:apply-preset-id', id);
   });
 
   document.getElementById('studio-size-preset')?.addEventListener('change', (e) => {
@@ -1102,6 +1175,21 @@ export function initStudio() {
     }
   });
 
+  document.getElementById('btn-hero-copy-natural')?.addEventListener('click', async () => {
+    const hero = state.history.find((h) => h.id === state.studio.heroItemId);
+    const meta = resolveItemNaturalMeta(hero);
+    if (!meta.naturalText) return;
+    const ok = await copyTextToClipboard(meta.naturalText);
+    toast(ok ? '已复制自然语言原词。' : '复制失败，请手动选中复制。', ok ? 'success' : 'warn');
+  });
+
+  document.getElementById('btn-hero-fill-natural')?.addEventListener('click', () => {
+    const hero = state.history.find((h) => h.id === state.studio.heroItemId);
+    const meta = resolveItemNaturalMeta(hero);
+    if (!meta.refillText) return;
+    emit('studio:reuse-natural', { text: meta.refillText });
+  });
+
   // Queue controls
   document.getElementById('btn-cancel-all-jobs')?.addEventListener('click', async () => {
     try {
@@ -1153,6 +1241,7 @@ export function initStudio() {
   on('jobs:kick', () => void refreshJobsOnce());
   on('state:history', renderStudioStage);
   on('state:albums', syncAlbumDropdowns);
+  on('nai:presets-changed', (payload) => syncStudioNaiPresetDropdown(payload?.activeId || ''));
   on('state:assets', () => {
     syncStudioAssetPickers();
     renderStudioCharacters();
@@ -1202,6 +1291,28 @@ export function initStudio() {
     } catch (error) {
       toast(error.message, 'error');
     }
+  });
+
+  on('studio:reuse-natural', ({ text }) => {
+    const value = String(text || '').trim();
+    if (!value) return;
+    const skipEl = document.getElementById('studio-skip-llm');
+    if (skipEl) {
+      skipEl.checked = false;
+      skipEl.dispatchEvent(new Event('change'));
+    }
+    const input = document.getElementById('studio-prompt-input');
+    if (input) {
+      input.value = value;
+      emit('nav:switch', 'studio');
+      setTimeout(() => {
+        input.focus();
+        input.setSelectionRange(value.length, value.length);
+      }, 30);
+    } else {
+      emit('nav:switch', 'studio');
+    }
+    toast('已将自然语言原词填入灵感工坊（LLM 编剧模式）。', 'success');
   });
 
   on('studio:reuse-item', (item) => {

@@ -1,50 +1,255 @@
 /* ==========================================================================
-   NAI Atelier v3.0 — Theme & Design Tokens (Catppuccin Mocha Frosted Glass)
+   NAI Atelier v3.0 — Theme & Design Tokens
+   Day: Soft Parchment (羊皮纸)
+   Night: Smoked Black Walnut (烟熏黑胡桃)
+   Backup: Classic Catppuccin Mocha (原版星夜紫)
    ========================================================================== */
 
 :root {
-  --bg-crust: #0d0d14;
-  --bg-mantle: #13131d;
-  --bg-base: #181825;
-  --bg-surface0: rgba(30, 30, 46, 0.76);
-  --bg-surface1: rgba(41, 42, 62, 0.78);
-  --bg-surface2: rgba(54, 56, 80, 0.72);
-  --bg-elevated: rgba(26, 27, 41, 0.92);
-  --bg-input: rgba(15, 16, 25, 0.78);
-
-  --border-subtle: rgba(180, 190, 254, 0.11);
-  --border-strong: rgba(203, 166, 247, 0.28);
-  --border-focus: rgba(203, 166, 247, 0.65);
-
-  --text-main: #cdd6f4;
-  --text-sub: #a6adc8;
-  --text-muted: #7f849c;
-  --text-faint: #585b70;
-
-  --accent-mauve: #cba6f7;
-  --accent-blue: #89b4fa;
-  --accent-sapphire: #74c7ec;
-  --accent-green: #a6e3a1;
-  --accent-peach: #fab387;
-  --accent-yellow: #f9e2af;
-  --accent-red: #f38ba8;
-
-  --grad-primary: linear-gradient(135deg, #cba6f7 0%, #89b4fa 100%);
-  --grad-glow: radial-gradient(circle at 20% 15%, rgba(203, 166, 247, 0.13), transparent 52%),
-               radial-gradient(circle at 85% 82%, rgba(137, 180, 250, 0.11), transparent 52%);
-
   --radius-xs: 6px;
   --radius-sm: 10px;
   --radius-md: 14px;
   --radius-lg: 18px;
   --radius-pill: 999px;
 
-  --shadow-card: 0 10px 30px rgba(4, 5, 12, 0.42);
-  --shadow-float: 0 18px 48px rgba(3, 4, 10, 0.64);
-  --blur-glass: blur(18px) saturate(140%);
+  --blur-glass: blur(18px) saturate(135%);
 
   --font-sans: "Inter", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+  --font-serif: "Source Han Serif SC", "Noto Serif SC", "Songti SC", "STSong", Georgia, serif;
   --font-mono: "JetBrains Mono", "Cascadia Code", "Consolas", ui-monospace, monospace;
+}
+
+/* Night Theme — Smoked Black Walnut (烟熏黑胡桃 · 现代精密木作与冷暖平衡) */
+:root,
+:root[data-theme="walnut"] {
+  color-scheme: dark;
+
+  --bg-crust: #131211;
+  --bg-mantle: #1a1816;
+  --bg-base: #211e1b;
+  --bg-header: rgba(21, 19, 18, 0.86);
+  --bg-rail: rgba(24, 21, 19, 0.82);
+  --bg-nav-well: rgba(14, 13, 12, 0.66);
+  --bg-surface0: rgba(36, 32, 29, 0.76);
+  --bg-surface1: rgba(49, 43, 39, 0.80);
+  --bg-surface2: rgba(63, 55, 49, 0.78);
+  --bg-inset: rgba(20, 18, 16, 0.64);
+  --bg-elevated: rgba(32, 28, 25, 0.94);
+  --bg-input: rgba(19, 17, 16, 0.76);
+  --bg-stage: rgba(15, 14, 13, 0.70);
+  --bg-lightbox-stage: #0d0c0b;
+  --bg-overlay-bar: rgba(22, 20, 18, 0.84);
+  --bg-toast: rgba(33, 29, 26, 0.95);
+  --bg-natural-card: rgba(44, 38, 33, 0.70);
+  --bg-composer-fade: linear-gradient(180deg, rgba(19, 18, 17, 0) 0%, rgba(19, 18, 17, 0.94) 26%);
+  --bg-backdrop: rgba(8, 7, 6, 0.76);
+  --bg-progress-track: rgba(236, 230, 222, 0.09);
+  --bg-chip-btn: rgba(236, 230, 222, 0.07);
+  --bg-tab-count: rgba(19, 16, 14, 0.24);
+
+  --border-subtle: rgba(232, 218, 202, 0.10);
+  --border-strong: rgba(226, 194, 158, 0.25);
+  --border-focus: rgba(226, 194, 158, 0.58);
+  --ring-focus: rgba(226, 194, 158, 0.15);
+  --coord-grid-line: rgba(232, 218, 202, 0.07);
+  --card-highlight: inset 0 1px 0 rgba(255, 246, 235, 0.045);
+
+  --text-main: #ece6de;
+  --text-sub: #b5aca2;
+  --text-muted: #867e75;
+  --text-faint: #5e5750;
+  --text-on-primary: #181310;
+  --text-toast-error: #ffd8d4;
+
+  --accent-primary: #e0be99;
+  --accent-mauve: var(--accent-primary);
+  --accent-primary-soft: rgba(224, 190, 153, 0.13);
+  --accent-primary-hover: rgba(224, 190, 153, 0.08);
+  --accent-primary-border: rgba(224, 190, 153, 0.28);
+  --accent-primary-shadow: rgba(212, 168, 126, 0.22);
+  --accent-blue: #8fb8c9;
+  --accent-blue-soft: rgba(143, 184, 201, 0.13);
+  --accent-blue-border: rgba(143, 184, 201, 0.25);
+  --accent-sapphire: #82c0c4;
+  --accent-green: #9fd1a6;
+  --accent-green-soft: rgba(159, 209, 166, 0.13);
+  --accent-green-border: rgba(159, 209, 166, 0.28);
+  --accent-peach: #eab186;
+  --accent-peach-soft: rgba(234, 177, 134, 0.14);
+  --accent-peach-border: rgba(234, 177, 134, 0.30);
+  --accent-yellow: #eed79f;
+  --accent-red: #eb8e8e;
+  --accent-red-soft: rgba(235, 142, 142, 0.09);
+  --accent-red-hover: rgba(235, 142, 142, 0.18);
+  --accent-red-border: rgba(235, 142, 142, 0.28);
+
+  --grad-primary: linear-gradient(135deg, #ead2b5 0%, #d4a68e 100%);
+  --grad-brand-glyph: linear-gradient(135deg, rgba(224, 190, 153, 0.22), rgba(143, 184, 201, 0.15));
+  --grad-glow:
+    radial-gradient(circle at 18% 14%, rgba(232, 196, 154, 0.11), transparent 52%),
+    radial-gradient(circle at 86% 82%, rgba(143, 184, 201, 0.08), transparent 52%),
+    repeating-linear-gradient(108deg, rgba(255, 242, 226, 0.011) 0px, rgba(255, 242, 226, 0.011) 1px, transparent 1px, transparent 9px);
+
+  --scrollbar-thumb: rgba(181, 172, 162, 0.20);
+  --scrollbar-thumb-hover: rgba(224, 190, 153, 0.42);
+
+  --shadow-card: 0 10px 30px rgba(5, 4, 3, 0.44);
+  --shadow-float: 0 18px 48px rgba(4, 3, 2, 0.66);
+  --shadow-artwork: 0 12px 32px rgba(0, 0, 0, 0.56);
+}
+
+/* Day Theme — Soft Parchment (柔和羊皮纸) */
+:root[data-theme="parchment"] {
+  color-scheme: light;
+
+  --bg-crust: #efe7d6;
+  --bg-mantle: #f5efe2;
+  --bg-base: #f8f3e8;
+  --bg-header: rgba(245, 238, 224, 0.90);
+  --bg-rail: rgba(242, 234, 218, 0.88);
+  --bg-nav-well: rgba(226, 215, 194, 0.66);
+  --bg-surface0: rgba(251, 247, 239, 0.86);
+  --bg-surface1: rgba(243, 235, 220, 0.92);
+  --bg-surface2: rgba(233, 222, 202, 0.95);
+  --bg-inset: rgba(237, 228, 210, 0.72);
+  --bg-elevated: rgba(251, 246, 237, 0.98);
+  --bg-input: rgba(253, 250, 244, 0.94);
+  --bg-stage: rgba(224, 212, 192, 0.72);
+  --bg-lightbox-stage: #ddd1b8;
+  --bg-overlay-bar: rgba(248, 242, 230, 0.90);
+  --bg-toast: rgba(250, 244, 233, 0.98);
+  --bg-natural-card: rgba(243, 233, 213, 0.82);
+  --bg-composer-fade: linear-gradient(180deg, rgba(239, 231, 214, 0) 0%, rgba(239, 231, 214, 0.96) 28%);
+  --bg-backdrop: rgba(54, 41, 27, 0.42);
+  --bg-progress-track: rgba(92, 70, 48, 0.12);
+  --bg-chip-btn: rgba(92, 70, 48, 0.08);
+  --bg-tab-count: rgba(255, 250, 242, 0.26);
+
+  --border-subtle: rgba(110, 84, 56, 0.15);
+  --border-strong: rgba(146, 94, 54, 0.34);
+  --border-focus: rgba(158, 91, 52, 0.62);
+  --ring-focus: rgba(158, 91, 52, 0.16);
+  --coord-grid-line: rgba(110, 84, 56, 0.10);
+  --card-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+
+  --text-main: #2e231b;
+  --text-sub: #5c4a3b;
+  --text-muted: #85715e;
+  --text-faint: #a89582;
+  --text-on-primary: #fdf9f2;
+  --text-toast-error: #8f2620;
+
+  --accent-primary: #9e5b34;
+  --accent-mauve: var(--accent-primary);
+  --accent-primary-soft: rgba(158, 91, 52, 0.13);
+  --accent-primary-hover: rgba(158, 91, 52, 0.08);
+  --accent-primary-border: rgba(158, 91, 52, 0.30);
+  --accent-primary-shadow: rgba(158, 91, 52, 0.24);
+  --accent-blue: #466575;
+  --accent-blue-soft: rgba(70, 101, 117, 0.12);
+  --accent-blue-border: rgba(70, 101, 117, 0.25);
+  --accent-sapphire: #3d7076;
+  --accent-green: #3f7347;
+  --accent-green-soft: rgba(63, 115, 71, 0.13);
+  --accent-green-border: rgba(63, 115, 71, 0.28);
+  --accent-peach: #ad6121;
+  --accent-peach-soft: rgba(173, 97, 33, 0.13);
+  --accent-peach-border: rgba(173, 97, 33, 0.30);
+  --accent-yellow: #8f6c1c;
+  --accent-red: #b53f38;
+  --accent-red-soft: rgba(181, 63, 56, 0.09);
+  --accent-red-hover: rgba(181, 63, 56, 0.17);
+  --accent-red-border: rgba(181, 63, 56, 0.30);
+
+  --grad-primary: linear-gradient(135deg, #ab663d 0%, #8a4d2b 100%);
+  --grad-brand-glyph: linear-gradient(135deg, rgba(171, 102, 61, 0.20), rgba(138, 77, 43, 0.12));
+  --grad-glow:
+    radial-gradient(circle at 18% 12%, rgba(189, 140, 84, 0.14), transparent 55%),
+    radial-gradient(circle at 84% 85%, rgba(158, 91, 52, 0.08), transparent 55%);
+
+  --scrollbar-thumb: rgba(133, 113, 94, 0.26);
+  --scrollbar-thumb-hover: rgba(158, 91, 52, 0.46);
+
+  --shadow-card: 0 8px 24px rgba(82, 58, 34, 0.09);
+  --shadow-float: 0 18px 44px rgba(68, 48, 28, 0.20);
+  --shadow-artwork: 0 10px 28px rgba(68, 48, 28, 0.22);
+}
+
+/* Backup Theme — Classic Catppuccin Mocha (原版星夜紫) */
+:root[data-theme="classic"] {
+  color-scheme: dark;
+
+  --bg-crust: #0d0d14;
+  --bg-mantle: #13131d;
+  --bg-base: #181825;
+  --bg-header: rgba(15, 16, 25, 0.86);
+  --bg-rail: rgba(18, 19, 30, 0.82);
+  --bg-nav-well: rgba(10, 11, 18, 0.65);
+  --bg-surface0: rgba(30, 30, 46, 0.76);
+  --bg-surface1: rgba(41, 42, 62, 0.78);
+  --bg-surface2: rgba(54, 56, 80, 0.72);
+  --bg-inset: rgba(15, 16, 25, 0.65);
+  --bg-elevated: rgba(26, 27, 41, 0.92);
+  --bg-input: rgba(15, 16, 25, 0.78);
+  --bg-stage: rgba(11, 12, 20, 0.72);
+  --bg-lightbox-stage: #090910;
+  --bg-overlay-bar: rgba(15, 16, 25, 0.82);
+  --bg-toast: rgba(24, 24, 37, 0.95);
+  --bg-natural-card: rgba(36, 35, 56, 0.72);
+  --bg-composer-fade: linear-gradient(180deg, rgba(13, 13, 20, 0) 0%, rgba(13, 13, 20, 0.94) 26%);
+  --bg-backdrop: rgba(6, 7, 13, 0.76);
+  --bg-progress-track: rgba(255, 255, 255, 0.08);
+  --bg-chip-btn: rgba(255, 255, 255, 0.07);
+  --bg-tab-count: rgba(17, 17, 27, 0.24);
+
+  --border-subtle: rgba(180, 190, 254, 0.11);
+  --border-strong: rgba(203, 166, 247, 0.28);
+  --border-focus: rgba(203, 166, 247, 0.65);
+  --ring-focus: rgba(203, 166, 247, 0.16);
+  --coord-grid-line: rgba(180, 190, 254, 0.08);
+  --card-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+
+  --text-main: #cdd6f4;
+  --text-sub: #a6adc8;
+  --text-muted: #7f849c;
+  --text-faint: #585b70;
+  --text-on-primary: #11111b;
+  --text-toast-error: #ffd6e0;
+
+  --accent-primary: #cba6f7;
+  --accent-mauve: var(--accent-primary);
+  --accent-primary-soft: rgba(203, 166, 247, 0.14);
+  --accent-primary-hover: rgba(203, 166, 247, 0.08);
+  --accent-primary-border: rgba(203, 166, 247, 0.30);
+  --accent-primary-shadow: rgba(203, 166, 247, 0.25);
+  --accent-blue: #89b4fa;
+  --accent-blue-soft: rgba(137, 180, 250, 0.14);
+  --accent-blue-border: rgba(137, 180, 250, 0.26);
+  --accent-sapphire: #74c7ec;
+  --accent-green: #a6e3a1;
+  --accent-green-soft: rgba(166, 227, 161, 0.14);
+  --accent-green-border: rgba(166, 227, 161, 0.30);
+  --accent-peach: #fab387;
+  --accent-peach-soft: rgba(250, 179, 135, 0.15);
+  --accent-peach-border: rgba(250, 179, 135, 0.34);
+  --accent-yellow: #f9e2af;
+  --accent-red: #f38ba8;
+  --accent-red-soft: rgba(243, 139, 168, 0.08);
+  --accent-red-hover: rgba(243, 139, 168, 0.18);
+  --accent-red-border: rgba(243, 139, 168, 0.28);
+
+  --grad-primary: linear-gradient(135deg, #cba6f7 0%, #89b4fa 100%);
+  --grad-brand-glyph: linear-gradient(135deg, rgba(203, 166, 247, 0.22), rgba(137, 180, 250, 0.18));
+  --grad-glow:
+    radial-gradient(circle at 20% 15%, rgba(203, 166, 247, 0.13), transparent 52%),
+    radial-gradient(circle at 85% 82%, rgba(137, 180, 250, 0.11), transparent 52%);
+
+  --scrollbar-thumb: rgba(166, 173, 200, 0.20);
+  --scrollbar-thumb-hover: rgba(203, 166, 247, 0.42);
+
+  --shadow-card: 0 10px 30px rgba(4, 5, 12, 0.42);
+  --shadow-float: 0 18px 48px rgba(3, 4, 10, 0.64);
+  --shadow-artwork: 0 12px 32px rgba(0, 0, 0, 0.55);
 }
 
 *,
@@ -70,6 +275,7 @@ body {
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
+  transition: background-color 0.22s ease, color 0.18s ease;
 }
 
 /* Scrollbars */
@@ -83,12 +289,12 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(166, 173, 200, 0.2);
+  background: var(--scrollbar-thumb);
   border-radius: var(--radius-pill);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(203, 166, 247, 0.42);
+  background: var(--scrollbar-thumb-hover);
 }
 
 /* Base Interactive Elements */
@@ -129,6 +335,11 @@ textarea {
   transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
 }
 
+select option {
+  background-color: var(--bg-mantle);
+  color: var(--text-main);
+}
+
 textarea {
   resize: vertical;
   min-height: 58px;
@@ -140,7 +351,7 @@ select:focus,
 textarea:focus {
   outline: none;
   border-color: var(--border-focus);
-  box-shadow: 0 0 0 2px rgba(203, 166, 247, 0.16);
+  box-shadow: 0 0 0 2px var(--ring-focus);
 }
 
 code {
@@ -148,8 +359,8 @@ code {
   font-size: 0.9em;
   padding: 1px 5px;
   border-radius: 5px;
-  background: rgba(203, 166, 247, 0.12);
-  color: var(--accent-mauve);
+  background: var(--accent-primary-soft);
+  color: var(--accent-primary);
 }
 
 .glass {
@@ -157,7 +368,7 @@ code {
   backdrop-filter: var(--blur-glass);
   -webkit-backdrop-filter: var(--blur-glass);
   border: 1px solid var(--border-subtle);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--card-highlight), var(--shadow-card);
 }
 
 .mono {

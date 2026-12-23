@@ -1,7 +1,7 @@
 # NAI Atelier → Google Antigravity 交接快照
 
 - 更新日期：**2026-12-24**
-- 项目：**NAI Atelier v3.0.0**（v2.0 封存备份分支 `backup/v2.0-dsh` @ `b4d840a`）
+- 项目：**NAI Atelier v3.0.1**（v2.0 封存备份分支 `backup/v2.0-dsh` @ `b4d840a`）
 - 主目录：**`D:\NAI-Atelier`**
 - 本地页面：**<http://127.0.0.1:3000>**
 - 远端：<https://github.com/y1090026806-eng/nai-atelier.git>
@@ -40,15 +40,15 @@ Invoke-RestMethod http://127.0.0.1:3000/api/health
 
 如果 Antigravity 打开的是外层工作区 `D:\DSH工作区\NAI-LLM`，外层也有 `AGENTS.md` 指针；请把主工作区切到 `D:\NAI-Atelier`。
 
-## 3. 验证记录（v3.0.0 · 2026-12-24）
+## 3. 验证记录（v3.0.1 · 2026-12-24）
 
-- 在 `D:\NAI-Atelier` 执行 `npm test`：**428/428 全绿**
+- 在 `D:\NAI-Atelier` 执行 `npm test`：**432/432 全绿**
   - `npm run verify`：**269/269**
   - `npm run test:sync`：**10/10**（单测）+ **32/32**（双实例端到端）
   - `npm run test:nai`：**42/42**
   - `npm run test:msgpack`：**48/48**
-  - `npm run test:v3`：**27/27**（Precise Reference V5/V4.5、Multipart 二进制图片分片、Img2Img、PNG 解析、双锚点角色库与参考资产柜、AI 漫画分镜编剧与成漫归档、持久化队列崩溃恢复、原图 ZIP 归档）
-- 全程使用临时目录与假上游，未读取 `data/config.json` 真实密钥，未发起真实 LLM / NovelAI 请求，原有 45 张用户作品与索引 100% 完好无损。
+  - `npm run test:v3`：**31/31**（在 3.0.0 全量检查基础上新增三主题/灯箱缩放/自然语言栏、独立 Bento 预设界面与无干扰模型选择器、`/api/nai/capabilities` 对象型预设归一化检查）
+- 全程使用临时目录与假上游，未读取 `data/config.json` 真实密钥，未发起真实 LLM / NovelAI 请求。
 
 ## 4. 当前版本做了什么
 

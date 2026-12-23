@@ -14,6 +14,7 @@
 > 最近维护：2026-11-27 — 版本 2.0.0（绘图内核重做）：NovelAI V5 改走官方**流式协议**（`/ai/generate-image-stream` + multipart 单字段 `request` + 4 字节长度前缀的 MessagePack 帧，边收边解析、中间帧推进度、`samp_ix!==0` 只当预览）；新增**角色提示词与归一化坐标**（`characterPrompts` + `v4_prompt/char_captions` 同源同序，一图最多 10 角色，未给坐标时按人数自动排 0.5 / 0.33·0.67 / 0.28·0.5·0.72）；新增**结构化提示词**（LLM 返回 `{title,scene,characters[],negative}`，解析失败自动回退单行 tags）；新增**提示词预设**（4 套内置预设照搬 LittleWhiteBox 场景 Agent 的 LLM 提示词分层（开场 / 材料 / Tag 指南 / 场景规则 / 输出契约，每段独立成块），可保存 / 导入 / 导出 / 另存，导入同名自动加 `(2)`）；V5 新增 `ucPresetId` / `qualityPresetId` / 透明背景 / Variety Boost（`skip_cfg_above_sigma`）与 **V5 Full Medium**；请求新增**错误分类 + 429/5xx 自动重试**与**诊断面板**（`data/diagnostics.json`，保留 30 条）；代码拆出 `lib/`（能力表 / 编译 / 请求体 / 传输 / 流解析 / msgpack / 预设 / 解析 / tag 工具），新增 `npm run test:nai`（41 项）与 `npm run test:msgpack`（48 项）。`npm run verify` 扩到 **261 项**。上一版 1.9.1 重做手机端底部 Tab；1.9.0 新增设备间同步。
 > 最近维护：2026-12-23 — 版本 **2.0.1**：将 4 套内置提示词预设改为 LittleWhiteBox 场景 Agent 的五段 LLM 提示词结构（开场 / 材料与输出去向 / Tag 指南 / 场景规则 / 输出契约）；新增 `builtin-lwb-planner-v5`、`builtin-lwb-planner-v45`、`builtin-lwb-single-line`，保留 `builtin-baseline-tags`。`server.js` 新增 `mergeSystemMessages()`，把相邻 system 块合并为一条（空行分段），兼容只接受单条 system 的端点。
 > 最近维护：2026-12-24 — 版本 **3.0.0（全新模块化架构重塑）**：先修复 2.0 历史/重 Roll/中间帧回调 4 项缺陷并归档 `backup/v2.0-dsh`（`b4d840a`），随后在不破坏既有 `data/config.json`、`outputs/` 与 `SNAPSHOT_VERSION = 1` 局域网同步的前提下彻底模块化前后端（`server.js` 精简为 ~240 行组装层，拆出 `lib/nai/reference.js`、`lib/png-metadata.js`、`lib/engine.js`、`lib/store/*`、`routes/api-*.js`、`public/css/*.css`、`public/js/*.js`）；新增 **V5 / V4.5 Precise Reference 精确参考**（含 V5 `outfit` 服装参考、V5 Multipart 前置二进制图片分片与 HMAC `cache_secret_key`、浏览器 97 桶裁切与 V4.5 信箱补边）、**Image2Image 图生图**与灯箱一键「V4.5 草稿转 V5 精修」、**外部 PNG 拖放元数据解析器**、**双锚点角色设定库与参考图资产柜**（`data/characters.json` + `data/references/`）、**AI 分镜编剧与三合一漫画气泡排版室**（`data/comics.json`，支持手机竖屏条漫 / 四格小剧场 / 黑白日漫分格页 + `<canvas>` 拼版与中日传统竖排气泡嵌字）、**持久化任务队列**（`data/jobs.json`）以及画廊原图打包 ZIP（`/api/history/archive`）。全套自动化测试扩至 **428/428 全绿**（新增 `scripts/test-v3.js` 27 项）。
+> 最近维护：2026-12-24 — 版本 **3.0.1**：灯箱图片无级缩放/拖拽平移/长条漫铺宽置顶阅读与「全宽」模式；独立「用户输入（自然语言）」专栏（灯箱 / 画廊卡片 / 创作记录 / 工坊舞台，一键复制与回填）；羊皮纸（日）/ 烟熏黑胡桃（夜）/ 经典 Catppuccin 原版三主题切换（首屏零闪烁）；修复 `/api/nai/capabilities` 返回对象型 `qualityPresets` / `ucPresets` 引发的启动中断；将「LLM 预设」与「NAI 预设」拆分为独立 Bento 工作台（无干扰独立模型选择面板、画师串与质量词同屏管理、稳定 `preset.id` 覆盖保存与重命名）。`npm test` 扩至 **432/432 全绿**（`test:v3` **31/31**）。
 > 用途：在新对话中继续开发、维护或排查 NAI Atelier 时，先阅读本文件。
 > 注意：本项目在本地 `data/config.json` 中保存用户私密 API Key（该文件已被 `.gitignore` 忽略，不会进入仓库），并包含本地图片。不要读取、打印、复制或提交 `data/config.json` 的真实 Key；不要删除 `outputs/` 里的用户作品（现在也包括回收站 `outputs/.trash/` 与 `data/trash.json`）。
 
@@ -37,9 +38,9 @@
 | 桌面快捷方式 | `%USERPROFILE%\Desktop\NAI Atelier.lnk` |
 | 一键启动脚本 | `D:\NAI-Atelier\start-nai-atelier.bat` |
 | 快捷方式图标 | `D:\NAI-Atelier\nai-atelier.ico` |
-| 当前版本 | **3.0.0**（V5 Precise Reference & Img2Img + 双锚点角色与参考库 + AI 分镜与三合一漫画竖排气泡工作台 + 持久化队列 + 前后端全面模块化） |
-| 当前服务状态 | 按需双击桌面快捷方式或运行 `npm start` 启动；启动后 `/api/health` 返回 `version:"3.0.0"`。 |
-| 代码仓库 | **公开** GitHub：<https://github.com/y1090026806-eng/nai-atelier>（分支 `main`，最新标签 `v2.0.1`）；本地 `D:\NAI-Atelier` 已是 git 仓库，remote `origin` 指向它。最近代码提交 `20df24b`，2.0.0 为 `c85cc4e`，均已推送。 |
+| 当前版本 | **3.0.1**（在 3.0.0 基础上新增灯箱无级缩放、独立自然语言专栏、羊皮纸/胡桃木/原版三主题切换与 LLM/NAI 预设独立 Bento 工作台） |
+| 当前服务状态 | 按需双击桌面快捷方式或运行 `npm start` 启动；启动后 `/api/health` 返回 `version:"3.0.1"`。 |
+| 代码仓库 | **公开** GitHub：<https://github.com/y1090026806-eng/nai-atelier>（分支 `main`，最新标签 `v3.0.1`）；本地 `D:\NAI-Atelier` 已是 git 仓库，remote `origin` 指向它。 |
 | 历史作品 | 数量以实际 `outputs/` 为准，全部是用户自己生成的，不要误删；`outputs/albums/` 与 `outputs/.trash/` 也属于用户数据；图片旁 `.json` sidecar 同样是用户数据；1.8.0 起 `data/records.json` 保存创作记录与 Tag 版本 |
 | 用户已有数据 | 用户已有 LLM 预设、画册与作品（以实际 `data/` 与 `outputs/` 为准，不要清空 `presets`、`albums` 或用户作品）；旧作品已在首次 1.8.0 启动时迁移为独立记录（原始输入为空）；旧作品可在画廊点「元数据」补写 PNG 内嵌与 sidecar |
 

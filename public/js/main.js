@@ -2,8 +2,8 @@
    NAI Atelier v3.0 — Application Bootstrap & Top-Level Workspace Router
    ========================================================================== */
 
-import { state, api, on, emit, toast } from './api.js';
-import { initPngInspectorBindings } from './image-prep.js';
+import { state, api, on, emit, toast } from './api.js?v=3.0.1-1';
+import { initPngInspectorBindings } from './image-prep.js?v=3.0.1-1';
 import {
   initStudio,
   populateStudioCapabilities,
@@ -13,24 +13,62 @@ import {
   syncStudioAssetPickers,
   renderStudioStage,
   refreshJobsOnce,
-} from './studio.js';
+} from './studio.js?v=3.0.1-1';
 import {
   initCharactersAndVault,
   renderCharacterLibrary,
   renderReferenceVault,
-} from './characters.js';
+} from './characters.js?v=3.0.1-1';
 import {
   initGalleryAndSettings,
   renderGallery,
   syncSettingsFromConfig,
   refreshDiagnosticsPanel,
-} from './gallery.js';
-import { initComicStudio, renderComicStudio } from './comic-studio.js';
-import { initComicComposer } from './comic-composer.js';
+} from './gallery.js?v=3.0.1-1';
+import { initComicStudio, renderComicStudio } from './comic-studio.js?v=3.0.1-1';
+import { initComicComposer } from './comic-composer.js?v=3.0.1-1';
 
-const VIEWS = ['studio', 'assets', 'comic', 'gallery', 'settings'];
+function toRecordArray(value) {
+  if (Array.isArray(value)) return value;
+  if (value && typeof value === 'object') return Object.values(value);
+  return [];
+}
 
-function switchWorkspaceTab(tabName) {
+const VIEWS = ['studio', 'assets', 'comic', 'gallery', 'llm-settings', 'nai-settings'];
+const THEME_STORAGE_KEY = 'nai-atelier-theme';
+const VALID_THEMES = new Set(['parchment', 'walnut', 'classic']);
+
+function getCurrentTheme() {
+  const current = document.documentElement.dataset.theme;
+  return VALID_THEMES.has(current) ? current : 'walnut';
+}
+
+function updateThemeToggleUi(theme) {
+  document.querySelectorAll('#theme-switcher [data-theme-pick]').forEach((btn) => {
+    const active = btn.dataset.themePick === theme;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+}
+
+function applyTheme(theme, { persist = true } = {}) {
+  const normalized = VALID_THEMES.has(theme) ? theme : 'walnut';
+  document.documentElement.dataset.theme = normalized;
+  const meta = document.getElementById('meta-color-scheme');
+  if (meta) meta.content = normalized === 'parchment' ? 'light' : 'dark';
+  if (persist) {
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, normalized);
+    } catch {
+      // ignore storage errors
+    }
+  }
+  updateThemeToggleUi(normalized);
+  emit('theme:changed', normalized);
+}
+
+function switchWorkspaceTab(rawTabName) {
+  const tabName = rawTabName === 'settings' ? 'llm-settings' : rawTabName;
   if (!VIEWS.includes(tabName)) return;
   state.activeTab = tabName;
 
@@ -45,10 +83,7 @@ function switchWorkspaceTab(tabName) {
     if (viewEl) viewEl.hidden = name !== tabName;
   }
 
-  const railToggle = document.getElementById('btn-toggle-rail');
-  if (railToggle) railToggle.hidden = tabName !== 'studio';
-
-  if (tabName === 'settings') {
+  if (tabName === 'nai-settings') {
     void refreshDiagnosticsPanel();
   } else if (tabName === 'comic') {
     renderComicStudio();
@@ -81,6 +116,13 @@ async function reloadLibraryState() {
 }
 
 async function bootstrapApp() {
+  applyTheme(getCurrentTheme(), { persist: false });
+  document.getElementById('theme-switcher')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-theme-pick]');
+    if (!btn) return;
+    applyTheme(btn.dataset.themePick, { persist: true });
+  });
+
   // Top navigation bindings
   document.querySelectorAll('.nav-tab[data-nav]').forEach((btn) => {
     btn.addEventListener('click', () => switchWorkspaceTab(btn.dataset.nav));
@@ -139,16 +181,16 @@ async function bootstrapApp() {
       api('GET', '/api/comics'),
     ]);
 
-    state.version = health.version || '3.0.0';
+    state.version = health.version || '3.0.1';
     const verPill = document.getElementById('app-version-pill');
     if (verPill) verPill.textContent = `v${state.version}`;
 
     state.capabilities = {
-      models: caps.models || [],
-      ucPresets: caps.ucPresets || [],
-      qualityPresets: caps.qualityPresets || [],
-      directorSizes: caps.directorSizes || [],
-      directorBuckets: caps.directorBuckets || [],
+      models: toRecordArray(caps.models),
+      ucPresets: toRecordArray(caps.ucPresets),
+      qualityPresets: toRecordArray(caps.qualityPresets),
+      directorSizes: toRecordArray(caps.directorSizes),
+      directorBuckets: toRecordArray(caps.directorBuckets),
     };
     state.config = cfgRes.config;
     state.promptPresets = {
@@ -166,17 +208,26 @@ async function bootstrapApp() {
     state.comics = comicsRes.comics || [];
     if (state.comics.length) state.activeComicId = state.comics[0].id;
 
-    populateStudioCapabilities();
-    syncStudioFromConfig();
-    syncSettingsFromConfig();
-    syncAlbumDropdowns();
-    syncStudioAssetPickers();
+    const safeRun = (label, fn) => {
+      try {
+        fn();
+      } catch (err) {
+        console.error(`[bootstrap:${label}]`, err);
+        toast(`部分界面初始化异常（${label}）：${err.message}`, 'warn', 5000);
+      }
+    };
 
-    renderStudioStage();
-    renderCharacterLibrary();
-    renderReferenceVault();
-    renderGallery();
-    renderComicStudio();
+    safeRun('capabilities', populateStudioCapabilities);
+    safeRun('studio-config', syncStudioFromConfig);
+    safeRun('settings-config', syncSettingsFromConfig);
+    safeRun('albums', syncAlbumDropdowns);
+    safeRun('asset-pickers', syncStudioAssetPickers);
+
+    safeRun('studio-stage', renderStudioStage);
+    safeRun('characters', renderCharacterLibrary);
+    safeRun('vault', renderReferenceVault);
+    safeRun('gallery', renderGallery);
+    safeRun('comics', renderComicStudio);
 
     await refreshJobsOnce();
   } catch (error) {

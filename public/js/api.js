@@ -3,7 +3,7 @@
    ========================================================================== */
 
 export const state = {
-  version: '3.0.0',
+  version: '3.0.1',
   activeTab: 'studio',
   config: null,
   capabilities: {
@@ -280,4 +280,114 @@ export function adjustPromptTagAtIndex(prompt, index, delta) {
   const parsed = parseTagWeight(tokens[index]);
   tokens[index] = formatWeightedTag(parsed.core, parsed.weight + delta);
   return tokens.join(', ');
+}
+
+/* Natural Language Input Extraction & Clipboard Helpers ------------------- */
+
+export function resolveItemNaturalMeta(item) {
+  if (!item) {
+    return {
+      displayTitle: '作品详情',
+      naturalText: '',
+      refillText: '',
+      sourceLabel: '外部导入',
+      badgeClass: 'badge',
+      isDirectTags: false,
+    };
+  }
+
+  const record = item.recordId
+    ? state.records.find((r) => r.id === item.recordId) || null
+    : null;
+  const variant =
+    record && item.variantId
+      ? (record.variants || []).find((v) => v.id === item.variantId) || null
+      : null;
+  const comic = item.comicId
+    ? state.comics.find((c) => c.id === item.comicId) || null
+    : null;
+
+  const isDirectTags =
+    item.llmProvider === 'direct' || item.llmModel === 'direct-tags';
+  const rawUserText = isDirectTags
+    ? ''
+    : String(item.userText || record?.userText || '').trim();
+  const comicSynopsis = String(comic?.synopsis || '').trim();
+
+  let naturalText = rawUserText;
+  let refillText = rawUserText;
+  let sourceLabel = '自然语言原词';
+  let badgeClass = 'badge badge-primary';
+
+  if (isDirectTags) {
+    naturalText = '';
+    refillText = '';
+    sourceLabel = '直出 Tags（跳过 LLM）';
+    badgeClass = 'badge';
+  } else if (item.comicId && !item.panelId) {
+    sourceLabel = '漫画剧情梗概';
+    if (!naturalText && comicSynopsis) {
+      naturalText = comicSynopsis;
+      refillText = comicSynopsis;
+    }
+  } else if (item.comicId && item.panelId) {
+    if (comicSynopsis && !rawUserText.includes(comicSynopsis)) {
+      naturalText = rawUserText
+        ? `${rawUserText}\n\n【整话剧情梗概】\n${comicSynopsis}`
+        : comicSynopsis;
+      sourceLabel = '分镜描述与梗概';
+    } else if (!rawUserText && comicSynopsis) {
+      naturalText = comicSynopsis;
+      refillText = comicSynopsis;
+      sourceLabel = '漫画剧情梗概';
+    }
+  } else if (!naturalText) {
+    sourceLabel = '无自然语言记录';
+    badgeClass = 'badge';
+  }
+
+  const displayTitle =
+    String(variant?.title || '').trim() ||
+    String(comic?.title || '').trim() ||
+    (rawUserText ? rawUserText.replace(/\s+/g, ' ').slice(0, 26) : '') ||
+    item.filename ||
+    '作品详情';
+
+  return {
+    displayTitle,
+    naturalText,
+    refillText,
+    sourceLabel,
+    badgeClass,
+    isDirectTags,
+  };
+}
+
+export async function copyTextToClipboard(text) {
+  const value = String(text ?? '');
+  if (!value) return false;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(value);
+      return true;
+    }
+  } catch {
+    // fall through to textarea fallback
+  }
+  const ta = document.createElement('textarea');
+  ta.value = value;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed';
+  ta.style.left = '-9999px';
+  ta.style.top = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try {
+    ok = document.execCommand('copy');
+  } catch {
+    ok = false;
+  }
+  ta.remove();
+  return ok;
 }

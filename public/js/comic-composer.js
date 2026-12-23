@@ -11,8 +11,8 @@ import {
   toast,
   escapeHtml,
   downloadDataUrl,
-} from './api.js';
-import { getActiveComic } from './comic-studio.js';
+} from './api.js?v=3.0.1-1';
+import { getActiveComic } from './comic-studio.js?v=3.0.1-1';
 
 const imageCache = new Map(); // url -> HTMLImageElement
 let selectedPanelIdx = 0;
@@ -319,17 +319,27 @@ function measureAndDrawText(ctx, dlg, cx, cy, maxSpan, draw = true) {
 
 /* Speech Bubble Shape Renderers ------------------------------------------- */
 
+function getComposerThemeColors() {
+  const styles = getComputedStyle(document.documentElement);
+  return {
+    bg: styles.getPropertyValue('--bg-mantle').trim() || '#201914',
+    text: styles.getPropertyValue('--text-sub').trim() || '#c4b29d',
+    accent: styles.getPropertyValue('--accent-primary').trim() || '#d6a36c',
+  };
+}
+
 function drawSpeechBubble(ctx, item, isSelected, showHandles) {
   const { dlg, cx, cy, bw, bh, tx, ty } = item;
   const rx = bw / 2;
   const ry = bh / 2;
   const kind = dlg.kind || 'speech';
+  const themeColors = isSelected && showHandles ? getComposerThemeColors() : null;
 
   ctx.save();
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   ctx.fillStyle = '#ffffff';
-  ctx.strokeStyle = isSelected && showHandles ? '#8b5cf6' : '#111118';
+  ctx.strokeStyle = themeColors ? themeColors.accent : '#111118';
   ctx.lineWidth = isSelected && showHandles ? 3.5 : 2.6;
 
   if (kind === 'narration') {
@@ -441,11 +451,12 @@ export function drawComposerCanvas({ showHandles = true } = {}) {
   const ctx = canvas.getContext('2d');
 
   if (!comic) {
+    const themeColors = getComposerThemeColors();
     canvas.width = 1000;
     canvas.height = 700;
-    ctx.fillStyle = '#13131d';
+    ctx.fillStyle = themeColors.bg;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = '#a6adc8';
+    ctx.fillStyle = themeColors.text;
     ctx.font = '600 22px sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('请先在左侧新建或拆解一部漫画分镜工程', canvas.width / 2, canvas.height / 2);
@@ -529,10 +540,11 @@ export function drawComposerCanvas({ showHandles = true } = {}) {
     }
 
     if (showHandles && index === selectedPanelIdx) {
+      const themeColors = getComposerThemeColors();
       ctx.save();
       ctx.lineWidth = 2;
       ctx.setLineDash([8, 6]);
-      ctx.strokeStyle = '#cba6f7';
+      ctx.strokeStyle = themeColors.accent;
       ctx.strokeRect(x - 3, y - 3, w + 6, h + 6);
       ctx.restore();
     }
@@ -707,6 +719,12 @@ export function initComicComposer() {
   });
 
   on('state:history', () => {
+    if (!document.getElementById('comic-pane-composer')?.hidden) {
+      drawComposerCanvas();
+    }
+  });
+
+  on('theme:changed', () => {
     if (!document.getElementById('comic-pane-composer')?.hidden) {
       drawComposerCanvas();
     }

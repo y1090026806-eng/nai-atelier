@@ -2,9 +2,11 @@
 
 一个本地优先（Local-First）的 **LLM Tags & 漫画分镜编剧 × NovelAI V5 图像与漫画工作台**。输入一段自然语言描述或分场剧本，系统先调用 OpenAI 兼容 LLM 生成英文 Danbooru 标签、多角色构图坐标 JSON 或多格分镜与台词脚本，再结合 **V5 / V4.5 Precise Reference（精确参考）**、**Image2Image（图生图）** 与角色设定库提交给 NovelAI 流式成图，并支持直接在浏览器原生 `<canvas>` 完成**手机竖屏彩漫（条漫）、四格小剧场、黑白日漫分格页**拼版与中日传统竖排气泡嵌字导出。
 
-界面延续深色 Catppuccin Mocha 磨砂玻璃设计，零前端框架、零打包构建步骤，开箱即用。
+界面支持**柔和羊皮纸（白天）/ 烟熏黑胡桃（黑夜）/ 经典 Catppuccin Mocha（原版星夜紫）**三套主题切换，零前端框架、零打包构建步骤，开箱即用。
 
-> 当前版本：**3.0.0**（2026-12-24）。**全新模块化重塑版**（原 v2.0 归档于 `backup/v2.0-dsh` 分支，100% 无缝继承本地既有 `data/config.json` API 密钥、45+ 张历史作品、画册、创作记录与局域网双设备同步）：
+> 当前版本：**3.0.1**（2026-12-24）。在 **3.0.0** 模块化重塑版基础上补齐实测体验与预设工作台升级（100% 无缝继承本地既有 `data/config.json` API 密钥、画廊作品、画册、创作记录与局域网双设备同步）：
+> - **3.0.1 体验与预设工作台升级**：画廊灯箱新增无级缩放/拖拽平移/双击铺宽阅读与「全宽」模式；新增独立的「用户输入（自然语言）」专栏（灯箱 / 画廊卡片 / 创作记录 / 工坊舞台，支持一键复制与回填）；新增羊皮纸 / 烟熏黑胡桃 / 经典原版三套主题切换；修复 `/api/nai/capabilities` 对象型预设导致的初始化空白问题；将「LLM 预设」与「NAI 预设」拆分为独立 Bento 工作台（含无干扰独立模型选择面板、画师串与质量词同屏编辑、稳定 `preset.id` 覆盖保存与重命名）。`npm test` 扩至 **432 项全绿**（`verify` 269 + `test:sync` 10+32 + `test:nai` 42 + `test:msgpack` 48 + `test:v3` 31）。
+> - **3.0.0 四大核心支柱**：
 > 1. **NovelAI V5 / V4.5 Precise Reference（精确参考）与 Image2Image（图生图）**：完整实现 V5 Multipart 前置二进制图片分片与 HMAC `cache_secret_key` 协议，支持 `character`、`style`、`character&style` 及 V5 专属 `outfit`（服装参考）与原服装保留开关；前端 `<canvas>` 零依赖自动完成 V5 97 个 1MP 标准桶居中裁切与 V4.5 黑边信箱预处理；支持外部 PNG 拖入解析元数据（官方 NAI / A1111 / NAI Atelier）及灯箱一键「V4.5 草稿原图转 Img2Img 升维 V5 Full」。
 > 2. **双锚点角色设定库与精确参考资产柜（`data/characters.json` + `data/references/`）**：角色卡同时锁定固定外貌 Danbooru Tag、多套换装（Outfits）以及专属角色参考图 / V5 服装参考图，生图与分镜时自动融合注入；支持 JSON 导入导出。
 > 3. **AI 分镜台与三合一漫画气泡排版室（`data/comics.json`）**：支持**手机竖屏彩漫（Webtoon）、四格小剧场（4-Koma）、黑白日漫分格页（B5 多模板右起阅读）与自由插画分镜**；生图侧自动注入 `no text` 剥离文字防 AI 乱码假字，台词独立进入 `<canvas>` 气泡嵌字层（支持椭圆对白、呐喊爆炸、心声云朵、旁白方框 4 种气泡，支持拖拽尾巴指向与**中日传统竖排文字排版**），一键导出高清成漫 PNG 或归档入画廊。
@@ -801,6 +803,7 @@ $env:PORT=4000; npm start
 
 | 版本 | 主要变化 |
 | --- | --- |
+| 3.0.1 | 画廊灯箱支持滚轮光标无级缩放、拖拽平移、长条漫铺宽置顶阅读、1:1 原大与收起右侧栏「全宽」模式；新增独立「用户输入（自然语言）」专栏（灯箱 / 画廊卡片 / 创作记录 / 工坊舞台，一键复制与回填）；新增柔和羊皮纸（日）/ 烟熏黑胡桃（夜）/ 经典 Catppuccin 原版三主题切换器（首屏零闪烁）；修复 `/api/nai/capabilities` 对象型 `qualityPresets` / `ucPresets` 导致的启动中断；将「LLM 预设」与「NAI 预设」拆分为独立 Bento 工作台，移除原生 `<datalist>` 干扰并改为独立模型选择面板，预设改用稳定 `preset.id` 支持直接「覆盖保存」与重命名，画师串 / 质量底词 / 负面词 / 采样同屏管理；`npm test` 扩至 **432 项** |
 | 3.0.0 | 全新模块化重塑：前后端拆分为 `lib/store/`、`lib/engine.js`、`routes/`、`public/css/` 与原生 ES Modules `public/js/`；新增 V5 / V4.5 Precise Reference（含 V5 服装参考 `outfit`、Multipart 前置二进制分片与 HMAC `cache_secret_key`、浏览器 97 桶裁切 / V4.5 信箱补边）、Image2Image 图生图与灯箱一键原图转 V5 精修、外部 PNG 拖放参数解析、双锚点角色设定库与参考图资产柜、AI 分镜编剧与三合一漫画气泡排版室（条漫 / 四格 / 黑白日漫页 + `<canvas>` 中日传统竖排气泡嵌字）、持久化任务队列崩溃安全恢复及原图打包 ZIP；全量测试扩至 428 项 |
 | 2.0.1 | 内置提示词预设改为 LWB 场景 Agent 五段 LLM 提示词结构：`builtin-baseline-tags`（1 块）、`builtin-lwb-planner-v5`（5 块，JSON）、`builtin-lwb-planner-v45`（5 块，JSON）、`builtin-lwb-single-line`（4 块，单行 tags）；新增 `mergeSystemMessages()` 合并相邻 system 块；`npm run verify` 扩到 261 项 |
 | 2.0.0 | 绘图内核重做：V5 流式协议（multipart + MessagePack，中间帧进度）、角色提示词与归一化坐标、结构化提示词 JSON（失败回退 tags）、提示词预设（4 套内置 + 导入导出）、`ucPresetId` / `qualityPresetId` / 透明背景 / Variety Boost、错误分类与 429/5xx 自动重试、请求诊断面板、V5 Full Medium；`lib/` 拆分能力表 / 编译 / 请求体 / 传输 / 流解析；自检 259 项 + `test:nai` 41 项 + `test:msgpack` 48 项 |

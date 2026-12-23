@@ -83,7 +83,7 @@ npm test
 - 生成后自动写 PNG 文本块（A1111 `parameters` + `NAI-Atelier` JSON）与同名 `.json` sidecar。
 - 同步快照包含 history / records / albums / trash / prompts，不含 API Key 等敏感配置；`data/sync-state.json` 存 deviceId、排序时间与删除墓碑；每次同步前备份到 `data/backups/<时间戳>/`。**新增同步文件必须升 `SNAPSHOT_VERSION`、补 merge 规则和 `test:sync`**。
 
-## 6. 当前版本内容（截至 3.0.0）
+## 6. 当前版本内容（截至 3.0.1）
 
 - **2.0.0 – 2.0.1**：V5 流式协议、角色提示词 + 坐标、结构化提示词 JSON、五段式内置预设、错误分类与重试、诊断面板（旧版备份于 `backup/v2.0-dsh` 分支）。
 - **3.0.0（全新模块化重塑）**：
@@ -91,6 +91,10 @@ npm test
   - **双锚点角色设定库与参考图资产柜**：`data/characters.json` + `data/references/`，支持多套换装 Outfits 与角色/服装双参考绑定及 JSON 导入导出。
   - **AI 分镜台与三合一漫画气泡排版室**：`data/comics.json`，支持手机竖屏彩漫（条漫）、四格小剧场、黑白日漫分格页与自由分镜；生图自动注入 `no text` 防假字，`<canvas>` 排版室支持画格平移缩放与 4 种气泡（含中日传统竖排文字与可拖拽尾巴）一键导出高清成漫 PNG 或存入画廊。
   - **持久化队列与原图打包**：`data/jobs.json` 崩溃安全恢复 + `/api/history/archive` 原图 ZIP 下载；`npm test` 共 **428 项全过**。
+- **3.0.1（实测体验与预设工作台升级）**：
+  - **灯箱放大与条漫阅读**：支持光标无级滚轮缩放、拖拽平移、长条漫铺宽置顶阅读、1:1 原大与「全宽」收起右侧栏。
+  - **独立自然语言专栏**：灯箱、画廊卡片、创作记录与工坊舞台均独立展示用户输入自然语言原词（一键复制与回填）。
+  - **三套主题与 Bento 预设分屏**：柔和羊皮纸（日）/ 烟熏黑胡桃（夜）/ 经典 Catppuccin 原版切换（首屏零闪烁）；修复 `/api/nai/capabilities` 对象型预设归一化；「LLM 预设」与「NAI 预设」拆分为独立 Bento 工作台（无干扰模型选择面板、稳定 `preset.id` 覆盖保存、画师串与质量词同屏管理）；`npm test` 共 **432 项全过**。
 
 ## 7. 尚未完成的路线
 

@@ -22,6 +22,7 @@ const { spawn } = require('node:child_process');
 const AdmZip = require('adm-zip');
 
 const ROOT = path.resolve(__dirname, '..');
+const APP_VERSION = require(path.join(ROOT, 'package.json')).version;
 const { resolveCapabilities, DIRECTOR_SIZES, DIRECTOR_BUCKETS } = require('../lib/nai/capabilities');
 const {
   buildDirectorReferenceParams,
@@ -437,7 +438,7 @@ async function runIntegrationTests() {
         const h = await reqJson('GET', '/api/health');
         if (h.status === 200 && h.body?.storageReady) {
           ready = true;
-          check('v3.0 服务启动成功且版本号为 3.0.0', h.body.version === '3.0.0', h.body.version);
+          check(`v3.0 服务启动成功且版本号为 ${APP_VERSION}`, h.body.version === APP_VERSION, h.body.version);
           break;
         }
       } catch {
@@ -481,6 +482,95 @@ async function runIntegrationTests() {
       '全部 v3.0 模块化 CSS 与原生 ES Module 静态资源均可正常访问',
       staticResults.every((r) => r.status === 200),
       staticResults.map((r, i) => `${staticPaths[i]}:${r.status}`).join(', '),
+    );
+
+    const indexHtml = await (await fetch(`${appBase}/`)).text();
+    const cssTexts = await Promise.all(
+      ['/css/theme.css', '/css/layout.css', '/css/components.css', '/css/comic.css'].map(async (p) =>
+        (await fetch(`${appBase}${p}`)).text(),
+      ),
+    );
+    const themeCss = cssTexts[0];
+    const nonThemeCss = cssTexts.slice(1).join('\n');
+    const requiredDomIds = [
+      'theme-switcher',
+      'meta-color-scheme',
+      'lb-grid',
+      'lb-viewport',
+      'lb-zoom-bar',
+      'btn-lb-zoom-out',
+      'btn-lb-zoom-reset',
+      'btn-lb-zoom-in',
+      'btn-lb-zoom-fit',
+      'btn-lb-zoom-width',
+      'btn-lb-zoom-actual',
+      'btn-lb-toggle-inspector',
+      'lb-natural-card',
+      'lb-user-text',
+      'btn-lb-copy-natural',
+      'btn-lb-reuse-natural',
+      'studio-hero-natural-card',
+      'hero-natural-text',
+    ];
+    check(
+      '前端 HTML 包含三主题切换器（羊皮纸/胡桃木/原版）、灯箱缩放控制栏与独立自然语言专栏',
+      requiredDomIds.every((id) => indexHtml.includes(`id="${id}"`)) &&
+        indexHtml.includes('data-theme-pick="parchment"') &&
+        indexHtml.includes('data-theme-pick="walnut"') &&
+        indexHtml.includes('data-theme-pick="classic"') &&
+        indexHtml.includes('nai-atelier-theme'),
+      requiredDomIds.filter((id) => !indexHtml.includes(`id="${id}"`)).join(', '),
+    );
+    check(
+      '样式表完整定义羊皮纸（parchment）、烟熏黑胡桃（walnut）与经典原版（classic）三套主题且组件样式无硬编码旧色值',
+      themeCss.includes('data-theme="parchment"') &&
+        themeCss.includes('data-theme="walnut"') &&
+        themeCss.includes('data-theme="classic"') &&
+        !/#0d0d14|#181825|#13131d|#cba6f7|rgba\(\s*203\s*,\s*166\s*,\s*247/i.test(nonThemeCss),
+    );
+    const llmModelInputMatch = /<input[^>]*id="set-llm-model"[^>]*>/i.exec(indexHtml);
+    const presetSplitIds = [
+      'view-llm-settings',
+      'view-nai-settings',
+      'studio-nai-preset',
+      'btn-expand-rail',
+      'llm-model-picker',
+      'llm-model-filter',
+      'llm-model-list',
+      'btn-update-llm-preset',
+      'btn-rename-llm-preset',
+      'set-nai-preset-select',
+      'btn-update-nai-preset',
+      'btn-rename-nai-preset',
+      'set-nai-artist-prompt',
+      'set-nai-base-positive',
+      'set-nai-negative-prompt',
+      'set-nai-quality-preset',
+      'set-nai-uc-preset',
+      'set-nai-model',
+      'btn-save-llm-settings',
+      'btn-save-nai-defaults',
+      'btn-save-nai-api',
+    ];
+    check(
+      'LLM 与 NAI 预设已拆分为独立 Bento 界面，移除原生 datalist 干扰并支持覆盖保存与画师串/质量词同屏编辑',
+      presetSplitIds.every((id) => indexHtml.includes(`id="${id}"`)) &&
+        indexHtml.includes('data-nav="llm-settings"') &&
+        indexHtml.includes('data-nav="nai-settings"') &&
+        indexHtml.includes('nai-command-bar') &&
+        Boolean(llmModelInputMatch && !/\blist\s*=/i.test(llmModelInputMatch[0])),
+      presetSplitIds.filter((id) => !indexHtml.includes(`id="${id}"`)).join(', '),
+    );
+    const capsRes = await reqJson('GET', '/api/nai/capabilities');
+    const mainJsText = await (await fetch(`${appBase}/js/main.js`)).text();
+    const studioJsText = await (await fetch(`${appBase}/js/studio.js`)).text();
+    check(
+      '前端正确归一化 /api/nai/capabilities 返回的对象型 qualityPresets 与 ucPresets，防止启动中断导致预设空白',
+      capsRes.status === 200 &&
+        Boolean(capsRes.body?.qualityPresets && typeof capsRes.body.qualityPresets === 'object') &&
+        Boolean(capsRes.body?.ucPresets && typeof capsRes.body.ucPresets === 'object') &&
+        mainJsText.includes('toRecordArray') &&
+        studioJsText.includes('toList'),
     );
 
     // 配置假上游

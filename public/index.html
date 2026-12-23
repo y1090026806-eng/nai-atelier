@@ -3,12 +3,27 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="color-scheme" content="dark" />
-  <title>NAI Atelier v3.0 — LLM × NovelAI V5 图像与漫画工作台</title>
-  <link rel="stylesheet" href="/css/theme.css?v=3.0.0" />
-  <link rel="stylesheet" href="/css/layout.css?v=3.0.0" />
-  <link rel="stylesheet" href="/css/components.css?v=3.0.0" />
-  <link rel="stylesheet" href="/css/comic.css?v=3.0.0" />
+  <meta name="color-scheme" id="meta-color-scheme" content="dark" />
+  <title>NAI Atelier v3.0.1 — LLM × NovelAI V5 图像与漫画工作台</title>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('nai-atelier-theme');
+        var theme = saved === 'parchment' || saved === 'walnut' || saved === 'classic'
+          ? saved
+          : (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'parchment' : 'walnut');
+        document.documentElement.dataset.theme = theme;
+        var meta = document.getElementById('meta-color-scheme');
+        if (meta) meta.content = theme === 'parchment' ? 'light' : 'dark';
+      } catch (e) {
+        document.documentElement.dataset.theme = 'walnut';
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="/css/theme.css?v=3.0.1-1" />
+  <link rel="stylesheet" href="/css/layout.css?v=3.0.1-1" />
+  <link rel="stylesheet" href="/css/components.css?v=3.0.1-1" />
+  <link rel="stylesheet" href="/css/comic.css?v=3.0.1-1" />
 </head>
 <body>
   <div class="app-root" id="app-root">
@@ -24,7 +39,7 @@
           <span class="brand-name">NAI ATELIER</span>
           <span class="brand-tag">LLM Tags · V5 Precise Ref · 漫画分镜工作台</span>
         </div>
-        <span class="version-pill" id="app-version-pill">v3.0</span>
+        <span class="version-pill" id="app-version-pill">v3.0.1</span>
       </div>
 
       <nav class="workspace-nav" role="tablist" aria-label="主工作区切换">
@@ -44,13 +59,20 @@
           <span>资产画廊</span>
           <span class="tab-count" id="nav-count-gallery">0</span>
         </button>
-        <button type="button" class="nav-tab" data-nav="settings" role="tab" aria-selected="false">
-          <span>接口与预设</span>
+        <button type="button" class="nav-tab" data-nav="llm-settings" role="tab" aria-selected="false">
+          <span>LLM 预设</span>
+        </button>
+        <button type="button" class="nav-tab" data-nav="nai-settings" role="tab" aria-selected="false">
+          <span>NAI 预设</span>
         </button>
       </nav>
 
       <div class="header-actions">
-        <button type="button" class="btn btn-sm btn-ghost" id="btn-toggle-rail" title="收起或展开左侧参数栏">参数栏</button>
+        <div class="theme-switch" id="theme-switcher" role="group" aria-label="界面主题切换">
+          <button type="button" class="theme-switch-btn" data-theme-pick="parchment" title="柔和羊皮纸（白天）">☀ 羊皮纸</button>
+          <button type="button" class="theme-switch-btn" data-theme-pick="walnut" title="烟熏黑胡桃（黑夜）">☾ 胡桃木</button>
+          <button type="button" class="theme-switch-btn" data-theme-pick="classic" title="经典星夜紫（v3.0 原版风格）">✦ 原版</button>
+        </div>
         <button type="button" class="btn btn-sm" id="btn-open-png-inspect" title="拖入或选择外部 PNG 解析生成参数">PNG 解析</button>
         <input type="file" id="global-png-input" accept="image/png,image/*" hidden />
         <button type="button" class="btn btn-sm" id="btn-open-sync" title="局域网双机作品与记录同步">设备同步</button>
@@ -68,7 +90,7 @@
             <div class="panel-card">
               <div class="panel-head">
                 <h2 class="panel-title">模型与编剧预设</h2>
-                <span class="kicker">ENGINE</span>
+                <button type="button" class="btn btn-sm btn-ghost" id="btn-toggle-rail" title="收起左侧参数栏">‹ 收起</button>
               </div>
               <div class="field">
                 <label class="field-label" for="studio-nai-model">NovelAI 绘图模型</label>
@@ -163,6 +185,13 @@
                 <h2 class="panel-title">画师锚点与负面底词</h2>
                 <button type="button" class="btn btn-sm btn-ghost" id="btn-open-prompt-favs">收藏夹</button>
               </div>
+              <div class="field">
+                <div class="field-label">
+                  <label for="studio-nai-preset">NovelAI 参数预设</label>
+                  <button type="button" class="btn btn-sm btn-ghost" id="studio-goto-nai-presets">管理预设 →</button>
+                </div>
+                <select id="studio-nai-preset"></select>
+              </div>
               <div class="field-row">
                 <div class="field">
                   <label class="field-label" for="studio-quality-preset">质量预设</label>
@@ -206,6 +235,9 @@
           <!-- 中央舞台、附加条件台与底部输入舱 -->
           <div class="studio-center">
             <div class="studio-stage-scroll">
+              <div class="studio-rail-expand-row">
+                <button type="button" class="btn btn-sm" id="btn-expand-rail" hidden>› 展开参数栏</button>
+              </div>
               <div class="stage-hero">
                 <div class="hero-canvas-box" id="hero-canvas-box">
                   <div class="hero-empty" id="hero-empty">
@@ -234,6 +266,21 @@
                     <p class="help-text">当前无运行任务。历史与异常中断任务会自动保存在本地。</p>
                   </div>
                 </div>
+              </div>
+
+              <!-- 当前舞台作品的用户自然语言输入专栏 -->
+              <div class="natural-lang-card is-stage-bar" id="studio-hero-natural-card" hidden>
+                <div class="natural-lang-head">
+                  <div class="inline-group" style="flex-wrap: wrap;">
+                    <span class="natural-lang-title">用户输入（自然语言）</span>
+                    <span class="badge badge-primary" id="hero-natural-badge">自然语言原词</span>
+                  </div>
+                  <div class="inline-group">
+                    <button type="button" class="btn btn-sm btn-ghost" id="btn-hero-copy-natural">复制原词</button>
+                    <button type="button" class="btn btn-sm" id="btn-hero-fill-natural">回填输入框</button>
+                  </div>
+                </div>
+                <p class="natural-lang-body" id="hero-natural-text"></p>
               </div>
 
               <!-- 最近出图胶片条 -->
@@ -739,45 +786,67 @@
       </section>
 
       <!-- ================================================================
-           5. 接口、提示词预设与诊断设置 (Settings)
+           5. LLM 预设与编剧接口专用界面 (Symmetric Dual-Card Workbench)
            ================================================================ -->
-      <section class="workspace-view" id="view-settings" hidden>
+      <section class="workspace-view" id="view-llm-settings" hidden>
         <div class="settings-layout">
-          <div class="settings-grid">
-            <!-- LLM 接口配置 -->
+          <div class="llm-settings-grid">
+            <!-- 左卡：01 LLM 接口连接与模型 -->
             <div class="panel-card">
-              <div class="panel-head">
-                <h2 class="panel-title">LLM 编剧接口配置（OpenAI 兼容）</h2>
-                <span class="kicker">LLM API</span>
+              <div class="settings-card-head">
+                <h2 class="panel-title">01 · LLM 接口连接与模型</h2>
+                <span class="kicker">OPENAI COMPATIBLE</span>
               </div>
-              <div class="field">
-                <label class="field-label" for="set-llm-preset-select">LLM 接口连接预设</label>
-                <div class="inline-group">
+
+              <div class="preset-toolbar">
+                <div class="preset-toolbar-meta">
+                  <div class="inline-group">
+                    <label class="field-label" for="set-llm-preset-select" style="font-weight: 600;">连接预设</label>
+                    <span class="badge" id="llm-preset-status-badge">未绑定预设</span>
+                  </div>
+                  <button type="button" class="btn btn-sm btn-ghost" id="btn-rename-llm-preset" title="重命名当前所选预设">重命名</button>
+                </div>
+                <div class="preset-toolbar-row">
                   <select id="set-llm-preset-select"></select>
-                  <button type="button" class="btn btn-sm" id="btn-apply-llm-preset">应用</button>
-                  <button type="button" class="btn btn-sm" id="btn-save-llm-preset">保存</button>
-                  <button type="button" class="btn btn-sm btn-danger" id="btn-del-llm-preset">删除</button>
+                </div>
+                <div class="preset-btn-group">
+                  <button type="button" class="btn btn-sm" id="btn-apply-llm-preset" title="将所选预设的参数加载并应用为当前配置">加载</button>
+                  <button type="button" class="btn btn-sm" id="btn-update-llm-preset" title="把当前表单中的改动直接覆盖保存到所选预设并立即生效">覆盖保存</button>
+                  <button type="button" class="btn btn-sm" id="btn-save-llm-preset" title="基于当前表单内容新建一条 LLM 预设">+ 新建</button>
+                  <button type="button" class="btn btn-sm btn-danger" id="btn-del-llm-preset" title="删除当前所选预设">删除</button>
                 </div>
               </div>
+
               <div class="field">
                 <label class="field-label" for="set-llm-baseurl">Base URL</label>
-                <input type="url" id="set-llm-baseurl" placeholder="https://api.openai.com/v1" />
+                <input type="url" id="set-llm-baseurl" placeholder="https://api.deepseek.com/v1" autocomplete="off" spellcheck="false" />
               </div>
+
               <div class="field">
                 <div class="field-label">
                   <label for="set-llm-apikey">API Key（仅保存在本地 data/config.json）</label>
-                  <button type="button" class="btn btn-sm btn-ghost" data-toggle-secret="set-llm-apikey">显示/隐藏</button>
+                  <button type="button" class="btn btn-sm btn-ghost" data-toggle-secret="set-llm-apikey">显示 / 隐藏</button>
                 </div>
-                <input type="password" id="set-llm-apikey" autocomplete="off" placeholder="sk-..." />
+                <input type="password" id="set-llm-apikey" autocomplete="off" spellcheck="false" placeholder="sk-..." />
               </div>
+
               <div class="field">
                 <label class="field-label" for="set-llm-model">模型名称 Model</label>
-                <div class="inline-group">
-                  <input type="text" id="set-llm-model" list="llm-models-datalist" placeholder="例如 deepseek-chat / gemini-2.5-pro / claude-sonnet" />
-                  <datalist id="llm-models-datalist"></datalist>
-                  <button type="button" class="btn btn-sm" id="btn-fetch-llm-models">拉取列表</button>
+                <div class="settings-inline-ctrl">
+                  <input type="text" id="set-llm-model" placeholder="deepseek-chat / gemini-2.5-pro" autocomplete="off" spellcheck="false" />
+                  <button type="button" class="btn btn-sm" id="btn-toggle-llm-models" title="展开或收起已拉取的全部模型">▾ 列表 (0)</button>
+                  <button type="button" class="btn btn-sm" id="btn-fetch-llm-models" title="从当前 Base URL 拉取全部可用模型">拉取</button>
+                </div>
+                <div class="llm-model-picker" id="llm-model-picker" hidden>
+                  <div class="llm-model-picker-head">
+                    <span class="help-text" id="llm-model-picker-summary">共 0 个模型（不受上方输入框内容过滤）</span>
+                    <button type="button" class="btn btn-sm btn-ghost" id="btn-close-llm-models">收起</button>
+                  </div>
+                  <input type="search" id="llm-model-filter" placeholder="在已拉取模型中快速筛选（不受上方模型名影响）…" autocomplete="off" spellcheck="false" />
+                  <div class="llm-model-list" id="llm-model-list"></div>
                 </div>
               </div>
+
               <div class="field-row-3">
                 <div class="field">
                   <label class="field-label" for="set-llm-temp">Temperature</label>
@@ -789,14 +858,15 @@
                 </div>
                 <div class="field">
                   <label class="field-label" for="set-llm-maxtokens">Max Tokens</label>
-                  <input type="number" id="set-llm-maxtokens" min="64" max="32768" step="64" value="2048" />
+                  <input type="number" id="set-llm-maxtokens" min="16" max="32768" step="64" value="1024" />
                 </div>
               </div>
+
               <div class="field-row">
                 <div class="field">
-                  <label class="field-label" for="set-llm-reasoning">思考强度 Reasoning Effort</label>
+                  <label class="field-label" for="set-llm-reasoning">思考强度 Reasoning</label>
                   <select id="set-llm-reasoning">
-                    <option value="">不发送（默认兼容所有端点）</option>
+                    <option value="">不发送（默认兼容）</option>
                     <option value="low">low</option>
                     <option value="medium">medium</option>
                     <option value="high">high</option>
@@ -807,82 +877,254 @@
                   <input type="number" id="set-llm-timeout" min="10" max="600" value="120" />
                 </div>
               </div>
+
+              <div class="card-footer">
+                <span class="help-text">修改参数后可「覆盖保存」至当前预设</span>
+                <button type="button" class="btn btn-primary" id="btn-save-llm-settings">保存接口配置</button>
+              </div>
             </div>
 
-            <!-- NovelAI 接口与诊断 -->
+            <!-- 右卡：02 编剧提示词预设与多段消息块编辑器 -->
             <div class="panel-card">
-              <div class="panel-head">
-                <h2 class="panel-title">NovelAI 接口与脱敏诊断</h2>
-                <span class="kicker">NOVELAI</span>
+              <div class="settings-card-head">
+                <h2 class="panel-title">02 · 编剧提示词预设与消息块</h2>
+                <span class="kicker">PROMPT BLOCKS</span>
               </div>
-              <div class="field">
-                <label class="field-label" for="set-nai-preset-select">NovelAI 参数预设</label>
-                <div class="inline-group">
-                  <select id="set-nai-preset-select"></select>
-                  <button type="button" class="btn btn-sm" id="btn-apply-nai-preset">应用</button>
-                  <button type="button" class="btn btn-sm" id="btn-save-nai-preset">保存</button>
-                  <button type="button" class="btn btn-sm btn-danger" id="btn-del-nai-preset">删除</button>
+
+              <div class="preset-toolbar">
+                <div class="preset-toolbar-meta">
+                  <span class="help-text">内置 V5 / V4.5 分镜与单行预设；相邻 System 消息发送前自动合并</span>
+                  <div class="inline-group">
+                    <button type="button" class="btn btn-sm btn-ghost" id="btn-import-prompt-presets">导入 JSON</button>
+                    <input type="file" id="prompt-preset-import-file" accept="application/json,.json" hidden />
+                    <button type="button" class="btn btn-sm btn-ghost" id="btn-export-prompt-presets">导出 JSON</button>
+                  </div>
+                </div>
+                <div class="preset-toolbar-row">
+                  <select id="set-prompt-preset-select"></select>
+                  <div class="preset-btn-group">
+                    <button type="button" class="btn btn-sm" id="btn-apply-prompt-preset">切换</button>
+                    <button type="button" class="btn btn-sm" id="btn-save-prompt-preset">覆盖</button>
+                    <button type="button" class="btn btn-sm" id="btn-saveas-prompt-preset">+ 另存</button>
+                    <button type="button" class="btn btn-sm btn-danger" id="btn-del-prompt-preset">删除</button>
+                  </div>
                 </div>
               </div>
-              <div class="field">
-                <label class="field-label" for="set-nai-baseurl">NovelAI Image Base URL</label>
-                <input type="url" id="set-nai-baseurl" placeholder="https://image.novelai.net" />
+
+              <div class="check-strip">
+                <label class="check-row">
+                  <input type="checkbox" id="set-structured-output" />
+                  <span>启用多角色 JSON 结构化输出（scene + characters[] + negative，解析失败自动安全回退单行 Tags）</span>
+                </label>
               </div>
+
+              <div class="slot-list llm-blocks-scroll" id="prompt-blocks-list"></div>
+
+              <div class="card-footer">
+                <button type="button" class="btn btn-sm" id="btn-add-prompt-block">+ 新增消息块</button>
+                <button type="button" class="btn btn-primary" id="btn-save-prompt-blocks">保存提示词块</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           6. NAI 预设专用界面 (Top Command Bar + 3-Card Bento Dashboard)
+           ================================================================ -->
+      <section class="workspace-view" id="view-nai-settings" hidden>
+        <div class="settings-layout">
+          <div class="nai-settings-grid">
+            <!-- 顶部跨栏预设指挥条 -->
+            <div class="panel-card nai-command-bar">
+              <div class="nai-command-layout">
+                <div class="nai-command-title">
+                  <h2 class="panel-title" style="font-size: 14.5px;">NovelAI 画风与采样预设</h2>
+                  <span class="badge" id="nai-preset-status-badge">未绑定预设</span>
+                </div>
+                <div class="nai-command-controls">
+                  <select id="set-nai-preset-select" aria-label="NovelAI 参数预设"></select>
+                  <button type="button" class="btn btn-sm" id="btn-apply-nai-preset" title="加载并应用所选 NovelAI 预设">加载</button>
+                  <button type="button" class="btn btn-sm" id="btn-update-nai-preset" title="用当前画师串、质量词与采样参数覆盖更新所选预设并立即生效">覆盖保存</button>
+                  <button type="button" class="btn btn-sm" id="btn-save-nai-preset" title="基于当前画师串、质量词与采样参数新建预设">+ 新建</button>
+                  <button type="button" class="btn btn-sm" id="btn-rename-nai-preset" title="重命名当前所选预设">重命名</button>
+                  <button type="button" class="btn btn-sm btn-danger" id="btn-del-nai-preset" title="删除当前所选预设">删除</button>
+                  <span class="v-sep" aria-hidden="true"></span>
+                  <button type="button" class="btn btn-sm" id="btn-pull-studio-nai" title="将灵感工坊当前参数草稿填入本界面">从工坊同步</button>
+                  <button type="button" class="btn btn-primary" id="btn-save-nai-defaults">保存默认参数</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 左卡：01 画风锚点、画师串与底词 -->
+            <div class="panel-card">
+              <div class="settings-card-head">
+                <h2 class="panel-title">01 · 画风锚点、画师串与底词</h2>
+                <span class="kicker">STYLE &amp; QUALITY</span>
+              </div>
+
+              <div class="field">
+                <label class="field-label" for="set-nai-artist-prompt">固定画师串（置顶拼接 Artist Prompt）</label>
+                <textarea id="set-nai-artist-prompt" rows="2" placeholder="例如：artist:ask_(askzy), {artist:wlop}"></textarea>
+              </div>
+
               <div class="field">
                 <div class="field-label">
-                  <label for="set-nai-apikey">NovelAI Persistent API Token</label>
-                  <button type="button" class="btn btn-sm btn-ghost" data-toggle-secret="set-nai-apikey">显示/隐藏</button>
+                  <label for="set-nai-base-positive">固定正向质量词 / 画风底词（追加末尾 Base Positive）</label>
+                  <button type="button" class="btn btn-sm btn-ghost" id="btn-nai-open-prompt-favs">收藏夹</button>
                 </div>
-                <input type="password" id="set-nai-apikey" autocomplete="off" placeholder="pst-..." />
+                <textarea id="set-nai-base-positive" rows="3" placeholder="固定画质、光影、媒介或线条风格锚点…"></textarea>
               </div>
+
               <div class="field">
-                <label class="field-label" for="set-nai-timeout">生图超时 (秒, 30–900)</label>
-                <input type="number" id="set-nai-timeout" min="30" max="900" value="300" />
+                <label class="field-label" for="set-nai-negative-prompt">全局负面提示词（Negative Prompt）</label>
+                <textarea id="set-nai-negative-prompt" rows="3" placeholder="lowres, bad anatomy, text, watermark…"></textarea>
               </div>
 
-              <button type="button" class="btn btn-primary" id="btn-save-all-settings">保存全部接口配置</button>
-
-              <hr style="border: none; border-top: 1px solid var(--border-subtle); margin: 4px 0;" />
-
-              <div class="panel-head">
-                <h3 class="panel-title">最近 NovelAI 请求诊断（不含密钥）</h3>
-                <div class="inline-group">
-                  <button type="button" class="btn btn-sm" id="btn-refresh-diag">刷新</button>
-                  <button type="button" class="btn btn-sm btn-ghost" id="btn-clear-diag">清空</button>
+              <div class="field-row">
+                <div class="field">
+                  <label class="field-label" for="set-nai-quality-preset">官方质量预设</label>
+                  <select id="set-nai-quality-preset"></select>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="set-nai-uc-preset">官方负面预设</label>
+                  <select id="set-nai-uc-preset"></select>
                 </div>
               </div>
-              <div class="slot-list" id="settings-diag-list" style="max-height: 195px; overflow-y: auto;"></div>
+
+              <div class="check-strip">
+                <label class="check-row">
+                  <input type="checkbox" id="set-nai-variety-boost" />
+                  <span>Variety+</span>
+                </label>
+                <label class="check-row">
+                  <input type="checkbox" id="set-nai-transparent-bg" />
+                  <span>透明背景 (V5)</span>
+                </label>
+                <label class="check-row">
+                  <input type="checkbox" id="set-nai-legacy-quality" />
+                  <span>旧版质量词</span>
+                </label>
+              </div>
             </div>
 
-            <!-- 全宽：LLM 提示词预设与多段消息块 -->
-            <div class="panel-card" style="grid-column: 1 / -1;">
-              <div class="panel-head" style="flex-wrap: wrap;">
-                <div>
-                  <h2 class="panel-title">LLM 提示词预设与多段消息块编辑器</h2>
-                  <p class="help-text">内置 V5 / V4.5 分镜与单行预设；相邻 System 消息会在发送前自动合并，兼容所有严格端点</p>
+            <!-- 右列双卡堆叠：02 模型画幅采样 + 03 接口凭据与诊断 -->
+            <div class="nai-right-stack">
+              <div class="panel-card">
+                <div class="settings-card-head">
+                  <h2 class="panel-title">02 · 绘图模型、画幅与默认采样</h2>
+                  <span class="kicker">SAMPLER</span>
                 </div>
-                <div class="inline-group" style="flex-wrap: wrap;">
-                  <select id="set-prompt-preset-select" style="min-width: 220px;"></select>
-                  <button type="button" class="btn btn-sm btn-primary" id="btn-apply-prompt-preset">切换应用</button>
-                  <button type="button" class="btn btn-sm" id="btn-save-prompt-preset">覆盖保存</button>
-                  <button type="button" class="btn btn-sm" id="btn-saveas-prompt-preset">另存为预设</button>
-                  <button type="button" class="btn btn-sm btn-danger" id="btn-del-prompt-preset">删除</button>
-                  <button type="button" class="btn btn-sm" id="btn-import-prompt-presets">导入 JSON</button>
-                  <input type="file" id="prompt-preset-import-file" accept="application/json,.json" hidden />
-                  <button type="button" class="btn btn-sm" id="btn-export-prompt-presets">导出 JSON</button>
+
+                <div class="field-row">
+                  <div class="field">
+                    <label class="field-label" for="set-nai-model">NovelAI 绘图模型</label>
+                    <select id="set-nai-model"></select>
+                    <p class="help-text" id="set-nai-model-lock-hint" hidden></p>
+                  </div>
+                  <div class="field">
+                    <div class="field-label">
+                      <label for="set-nai-size-preset">常用画幅预设</label>
+                      <button type="button" class="btn btn-sm btn-ghost" id="btn-set-nai-swap-size" title="互换宽高">⇄ 互换</button>
+                    </div>
+                    <select id="set-nai-size-preset">
+                      <option value="832x1216">竖幅肖像 · 832 × 1216</option>
+                      <option value="1216x832">横幅宽景 · 1216 × 832</option>
+                      <option value="1024x1024">正方构图 · 1024 × 1024</option>
+                      <option value="704x1472">手机条漫长竖 · 704 × 1472</option>
+                      <option value="1472x704">电影超宽画幅 · 1472 × 704</option>
+                      <option value="custom">自定义尺寸 (64 倍数)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="field-row-4">
+                  <div class="field">
+                    <label class="field-label" for="set-nai-width">宽度</label>
+                    <input type="number" id="set-nai-width" min="64" max="2048" step="64" value="832" />
+                  </div>
+                  <div class="field">
+                    <label class="field-label" for="set-nai-height">高度</label>
+                    <input type="number" id="set-nai-height" min="64" max="2048" step="64" value="1216" />
+                  </div>
+                  <div class="field">
+                    <label class="field-label" for="set-nai-steps">步数</label>
+                    <input type="number" id="set-nai-steps" min="1" max="50" step="1" value="28" />
+                  </div>
+                  <div class="field">
+                    <label class="field-label" for="set-nai-scale">引导 CFG</label>
+                    <input type="number" id="set-nai-scale" min="1" max="10" step="0.1" value="5" />
+                  </div>
+                </div>
+
+                <div class="field-row-4">
+                  <div class="field">
+                    <label class="field-label" for="set-nai-sampler">采样器</label>
+                    <select id="set-nai-sampler">
+                      <option value="k_euler_ancestral">k_euler_ancestral</option>
+                      <option value="k_euler">k_euler</option>
+                      <option value="k_dpmpp_2s_ancestral">k_dpmpp_2s_ancestral</option>
+                      <option value="k_dpmpp_2m_sde">k_dpmpp_2m_sde</option>
+                      <option value="k_dpmpp_2m">k_dpmpp_2m</option>
+                      <option value="k_dpmpp_sde">k_dpmpp_sde</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label class="field-label" for="set-nai-noise-schedule">噪声调度</label>
+                    <select id="set-nai-noise-schedule">
+                      <option value="karras">karras</option>
+                      <option value="exponential">exponential</option>
+                      <option value="polyexponential">polyexponential</option>
+                      <option value="native">native</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label class="field-label" for="set-nai-cfg-rescale">Rescale</label>
+                    <input type="number" id="set-nai-cfg-rescale" min="0" max="1" step="0.05" value="0" />
+                  </div>
+                  <div class="field">
+                    <label class="field-label" for="set-nai-seed">默认种子</label>
+                    <input type="number" id="set-nai-seed" step="1" value="-1" />
+                  </div>
                 </div>
               </div>
 
-              <label class="check-row">
-                <input type="checkbox" id="set-structured-output" />
-                <span>启用多角色 JSON 结构化输出（LLM 返回 scene + characters[] + negative，解析失败自动安全回退单行 Tags）</span>
-              </label>
+              <div class="panel-card">
+                <div class="settings-card-head">
+                  <h2 class="panel-title">03 · 接口凭据与脱敏请求诊断</h2>
+                  <span class="kicker">NOVELAI API</span>
+                </div>
 
-              <div class="slot-list" id="prompt-blocks-list"></div>
+                <div class="nai-api-top-row">
+                  <div class="field">
+                    <label class="field-label" for="set-nai-baseurl">Image Base URL</label>
+                    <input type="url" id="set-nai-baseurl" placeholder="https://image.novelai.net" />
+                  </div>
+                  <div class="field">
+                    <label class="field-label" for="set-nai-timeout">超时 (秒)</label>
+                    <input type="number" id="set-nai-timeout" min="30" max="900" value="300" />
+                  </div>
+                </div>
 
-              <div class="toolbar-row">
-                <button type="button" class="btn btn-sm" id="btn-add-prompt-block">+ 新增消息块</button>
-                <button type="button" class="btn btn-primary" id="btn-save-prompt-blocks">保存提示词块改动</button>
+                <div class="field">
+                  <label class="field-label" for="set-nai-apikey">Persistent API Token（仅保存在本地 data/config.json）</label>
+                  <div class="settings-inline-ctrl">
+                    <input type="password" id="set-nai-apikey" autocomplete="off" placeholder="pst-..." />
+                    <button type="button" class="btn btn-sm" data-toggle-secret="set-nai-apikey">显示</button>
+                    <button type="button" class="btn btn-sm btn-primary" id="btn-save-nai-api">保存接口</button>
+                  </div>
+                </div>
+
+                <hr style="border: none; border-top: 1px solid var(--border-subtle); margin: 2px 0;" />
+
+                <div class="panel-head">
+                  <h3 class="panel-title" style="font-size: 12.5px;">最近 NovelAI 请求诊断（不含密钥）</h3>
+                  <div class="inline-group">
+                    <button type="button" class="btn btn-sm" id="btn-refresh-diag">刷新</button>
+                    <button type="button" class="btn btn-sm btn-ghost" id="btn-clear-diag">清空</button>
+                  </div>
+                </div>
+                <div class="slot-list" id="settings-diag-list" style="max-height: 175px; overflow-y: auto;"></div>
               </div>
             </div>
           </div>
@@ -895,11 +1137,24 @@
        升级版灯箱 v3.0 (Tag 权重微调 + 多角色坐标层编辑 + 一键原图 Img2Img 升维)
        ================================================================== -->
   <dialog class="lightbox-dialog" id="lightbox-dialog">
-    <div class="lightbox-grid">
+    <div class="lightbox-grid" id="lb-grid">
       <div class="lightbox-stage">
         <button type="button" class="lightbox-nav-btn prev" id="lb-prev" aria-label="上一张">‹</button>
-        <img id="lb-image" alt="作品大图预览" />
+        <div class="lightbox-viewport" id="lb-viewport" title="滚轮无级缩放 · 按住拖拽平移 · 双击放大或铺宽">
+          <img id="lb-image" alt="作品大图预览" draggable="false" />
+        </div>
         <button type="button" class="lightbox-nav-btn next" id="lb-next" aria-label="下一张">›</button>
+        <div class="lightbox-zoom-bar" id="lb-zoom-bar" role="toolbar" aria-label="图片缩放控制">
+          <button type="button" class="lightbox-zoom-btn" id="btn-lb-zoom-out" title="缩小 (-)">−</button>
+          <button type="button" class="lightbox-zoom-btn lightbox-zoom-pct" id="btn-lb-zoom-reset" title="重置为适应窗口 (0)">100%</button>
+          <button type="button" class="lightbox-zoom-btn" id="btn-lb-zoom-in" title="放大 (+)">+</button>
+          <span class="lightbox-zoom-sep" aria-hidden="true"></span>
+          <button type="button" class="lightbox-zoom-btn is-active" id="btn-lb-zoom-fit" title="完整适应窗口 (0)">适应</button>
+          <button type="button" class="lightbox-zoom-btn" id="btn-lb-zoom-width" title="按宽度铺满并置顶，适合长条漫阅读 (W)">铺宽</button>
+          <button type="button" class="lightbox-zoom-btn" id="btn-lb-zoom-actual" title="100% 原始像素尺寸 (1)">1:1</button>
+          <span class="lightbox-zoom-sep" aria-hidden="true"></span>
+          <button type="button" class="lightbox-zoom-btn" id="btn-lb-toggle-inspector" title="收起或展开右侧详情栏 (F)">全宽</button>
+        </div>
       </div>
       <div class="lightbox-inspector">
         <div class="panel-head">
@@ -921,6 +1176,20 @@
         <div class="field">
           <label class="field-label" for="lb-album-select">所属画册</label>
           <select id="lb-album-select"></select>
+        </div>
+
+        <div class="natural-lang-card" id="lb-natural-card">
+          <div class="natural-lang-head">
+            <div class="inline-group" style="flex-wrap: wrap;">
+              <span class="natural-lang-title">用户输入（自然语言）</span>
+              <span class="badge badge-primary" id="lb-natural-badge">自然语言原词</span>
+            </div>
+            <div class="inline-group">
+              <button type="button" class="btn btn-sm btn-ghost" id="btn-lb-copy-natural">复制原词</button>
+              <button type="button" class="btn btn-sm" id="btn-lb-reuse-natural">填入工坊</button>
+            </div>
+          </div>
+          <textarea id="lb-user-text" class="natural-lang-textarea" rows="3" readonly placeholder="该作品未记录自然语言输入（可能为跳过 LLM 直出 Tags 或外部导入）。"></textarea>
         </div>
 
         <div class="field">
@@ -1196,6 +1465,6 @@
 
   <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
 
-  <script type="module" src="/js/main.js?v=3.0.0"></script>
+  <script type="module" src="/js/main.js?v=3.0.1-1"></script>
 </body>
 </html>
