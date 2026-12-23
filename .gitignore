@@ -6,6 +6,10 @@ data/albums.json
 data/trash.json
 data/prompts.json
 data/diagnostics.json
+data/characters.json
+data/comics.json
+data/jobs.json
+data/references/
 data/sync-state.json
 data/backups/
 outputs/*

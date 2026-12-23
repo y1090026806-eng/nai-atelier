@@ -1,17 +1,18 @@
 {
   "name": "nai-atelier",
-  "version": "2.0.1",
+  "version": "3.0.0",
   "private": true,
-  "description": "Local-first LLM tag generator + NovelAI image workbench",
+  "description": "Local-first LLM tag & manga storyboard planner + NovelAI V5 image workbench",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
     "verify": "node scripts/verify.js",
     "test:sync": "node scripts/sync-selftest.js && node scripts/sync-e2e.js",
-    "test": "npm run verify && npm run test:sync && npm run test:nai && npm run test:msgpack",
     "test:nai": "node scripts/test-nai.js",
-    "test:msgpack": "node scripts/test-msgpack.js"
+    "test:msgpack": "node scripts/test-msgpack.js",
+    "test:v3": "node scripts/test-v3.js",
+    "test": "npm run verify && npm run test:sync && npm run test:nai && npm run test:msgpack && npm run test:v3"
   },
   "engines": {
     "node": ">=18.17"

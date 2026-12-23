@@ -56,38 +56,41 @@ npm test
 
 | 位置 | 职责 |
 | --- | --- |
-| `server.js` | Express 路由、生成编排、队列、配置、持久化、画册/回收站/记录、PNG 元数据、同步挂载 |
-| `lib/nai/capabilities.js` | **模型能力表**：传输协议、端点、参数版本、角色数、模型锁定参数。**新增模型只改这里**，不要在别处硬编码 `model.startsWith(...)` |
+| `server.js` | Express 模块化主入口（组装存储层、引擎、队列、路由与静态资源，~240 行） |
+| `routes/api-*.js` | 路由层：`api-core.js`、`api-gallery.js`、`api-assets.js`、`api-comics.js` |
+| `lib/engine.js` | LLM 标签/分镜编剧与 NovelAI 渲染编排引擎（文生图/图生图/角色库注入/分镜生图） |
+| `lib/store/` | 持久化存储层：`config-store.js`、`gallery-store.js`、`assets-store.js`、`comics-store.js`、`job-queue.js`、`fs-utils.js` |
+| `lib/nai/capabilities.js` | **模型能力表**：传输协议、端点、参数版本、角色数、模型锁定参数、Precise Reference / Img2Img 支持及 97 个 1MP 桶。**新增模型只改这里** |
+| `lib/nai/reference.js` | V5 / V4.5 Precise Reference（`director_reference_*`）、Img2Img 与 V5 Multipart 二进制分片及 HMAC `cache_secret_key` |
 | `lib/nai/compile.js` | 提示词编译（画师串 → LLM tags → base、角色提示词、去重） |
 | `lib/nai/payload.js` | V5 / legacy 请求体 |
-| `lib/nai/transport.js` | HTTP、multipart、流式消费、429/5xx 重试 |
+| `lib/nai/transport.js` | HTTP、多文件二进制 multipart、流式消费、429/5xx 重试 |
 | `lib/nai/v5-stream.js` | V5 流解析：4 字节长度 + MessagePack 帧 |
 | `lib/nai/errors.js` | 错误分类与重试判定 |
+| `lib/png-metadata.js` | PNG `tEXt`/`iTXt`/`zTXt` 元数据内嵌与外部 PNG 参数解析器（NAI / A1111 / Atelier） |
 | `lib/msgpack.js` | 零依赖 MessagePack 解码 |
-| `lib/prompts/` | tags 工具、LLM 输出解析、预设 CRUD、五段式内置预设 |
+| `lib/prompts/` | tags 工具、LLM 输出解析、漫画分镜编剧提示词 `comic-planner.js`、预设 CRUD、内置预设 |
 | `lib/sync-merge.js` | 双实例同步的索引合并与墓碑 |
-| `public/` | 原生前端：`index.html`、`app.js`、`style.css` |
-| `scripts/` | `verify.js`、`test-nai.js`、`test-msgpack.js`、`sync-selftest.js`、`sync-e2e.js` |
+| `public/` | 零构建模块化原生前端：`index.html`、`css/{theme,layout,components,comic}.css`、`js/{main,api,image-prep,studio,characters,gallery,comic-studio,comic-composer}.js` |
+| `scripts/` | `verify.js`、`test-v3.js`、`test-nai.js`、`test-msgpack.js`、`sync-selftest.js`、`sync-e2e.js` |
 | `data/` | 用户数据与配置（多数被 `.gitignore` 忽略，**不要提交**） |
 | `outputs/` | 生成图片、画册目录、回收站、sidecar（被忽略，**不要提交**） |
 
 要点：
-- V5 走 `msgpack-stream` + `/ai/generate-image-stream` + multipart，`paramsVersion=4`，最多 10 个归一化坐标角色；V4/V4.5 走 `image` + `/ai/generate-image` + ZIP，`paramsVersion=3`，最多 6 个网格坐标角色。V5 Full Medium 锁定 14 步、`k_euler_ancestral`、`karras`。
-- `buildChatMessages()` 末尾调用 `mergeSystemMessages()`：相邻 system 消息合并、以空行分段，兼容只接受单条 system 的端点。`buildFinalPrompt()` 顺序是 Artists → LLM Tags → Base。
-- 队列当前在内存中，单并发，重启会丢；生成/重画都走同一个队列和记录逻辑。
+- V5 走 `msgpack-stream` + `/ai/generate-image-stream` + multipart（图片字段在 V5 multipart 中必须拆为前置二进制 form part + HMAC `cache_secret_key`），`paramsVersion=4`，最多 10 个归一化坐标角色；V4/V4.5 走 `image` + `/ai/generate-image` + ZIP，`paramsVersion=3`，最多 6 个网格坐标角色。V5 Full Medium 锁定 14 步、`k_euler_ancestral`、`karras` 且禁用 Precise Reference。
+- `buildChatMessages()` 末尾调用 `mergeSystemMessages()`：相邻 system 消息合并、以空行分段，兼容只接受单条 system 的端点。
+- 队列持久化在 `data/jobs.json`（单并发），服务重启时自动将未完的 `running` / `queued` 标记为 `interrupted`，绝不私自重发扣费请求。
 - 生成后自动写 PNG 文本块（A1111 `parameters` + `NAI-Atelier` JSON）与同名 `.json` sidecar。
 - 同步快照包含 history / records / albums / trash / prompts，不含 API Key 等敏感配置；`data/sync-state.json` 存 deviceId、排序时间与删除墓碑；每次同步前备份到 `data/backups/<时间戳>/`。**新增同步文件必须升 `SNAPSHOT_VERSION`、补 merge 规则和 `test:sync`**。
 
-## 6. 当前版本内容（截至 2.0.1）
+## 6. 当前版本内容（截至 3.0.0）
 
-- **2.0.0**：V5 流式协议（中间帧进度）、角色提示词 + 坐标、结构化提示词 JSON（失败回退单行 tags）、提示词预设（内置 + 保存/导入/导出）、`ucPresetId`/`qualityPresetId`/透明背景/Variety Boost、错误分类与重试、诊断面板、V5 Full Medium、`lib/` 拆分。
-- **2.0.1**：内置预设改为 LWB 场景 Agent 的五段 LLM 提示词结构（开场 / 材料与输出去向 / Tag 指南 / 场景规则 / 输出契约）。
-  - `builtin-baseline-tags`：基础 Tags（对照基线）
-  - `builtin-lwb-planner-v5`：LWB 分镜（V5·JSON）
-  - `builtin-lwb-planner-v45`：LWB 分镜（V4.5·JSON）
-  - `builtin-lwb-single-line`：LWB 单行（V5·纯 tags）
-- 2.0.1 只改了后端/预设/文档；`public/index.html` 的缓存号仍是 `?v=2.0.0`、角标仍 `v2.0`，这是预期；改前端时再升缓存号。
-- 诊断只保存元信息（模型、传输、耗时、错误码、压缩后的提示词警告），不保存 API Key。
+- **2.0.0 – 2.0.1**：V5 流式协议、角色提示词 + 坐标、结构化提示词 JSON、五段式内置预设、错误分类与重试、诊断面板（旧版备份于 `backup/v2.0-dsh` 分支）。
+- **3.0.0（全新模块化重塑）**：
+  - **V5 / V4.5 Precise Reference & Image2Image**：支持 `character`、`style`、`character&style` 与 V5 专属 `outfit`（服装参考）+ 原服装保留开关；浏览器 `<canvas>` 自动按 V5 97 个 1MP 标准桶裁切或 V4.5 信箱补黑边；支持外部 PNG 拖放解析元数据及灯箱一键「V4.5 草稿原图转 Img2Img 升维 V5 Full」。
+  - **双锚点角色设定库与参考图资产柜**：`data/characters.json` + `data/references/`，支持多套换装 Outfits 与角色/服装双参考绑定及 JSON 导入导出。
+  - **AI 分镜台与三合一漫画气泡排版室**：`data/comics.json`，支持手机竖屏彩漫（条漫）、四格小剧场、黑白日漫分格页与自由分镜；生图自动注入 `no text` 防假字，`<canvas>` 排版室支持画格平移缩放与 4 种气泡（含中日传统竖排文字与可拖拽尾巴）一键导出高清成漫 PNG 或存入画廊。
+  - **持久化队列与原图打包**：`data/jobs.json` 崩溃安全恢复 + `/api/history/archive` 原图 ZIP 下载；`npm test` 共 **428 项全过**。
 
 ## 7. 尚未完成的路线
 

@@ -1,10 +1,14 @@
 # NAI Atelier
 
-一个本地运行的 **LLM Tags × NovelAI** 轻量级 WebUI。输入一段自然语言画面描述，后端先调用 LLM 生成英文 Danbooru 风格标签（或结构化场景 JSON），再与基础正向提示词、画师串、角色提示词和生成参数一起提交给 NovelAI，最后把返回的图片保存到本地 `outputs/`。
+一个本地优先（Local-First）的 **LLM Tags & 漫画分镜编剧 × NovelAI V5 图像与漫画工作台**。输入一段自然语言描述或分场剧本，系统先调用 OpenAI 兼容 LLM 生成英文 Danbooru 标签、多角色构图坐标 JSON 或多格分镜与台词脚本，再结合 **V5 / V4.5 Precise Reference（精确参考）**、**Image2Image（图生图）** 与角色设定库提交给 NovelAI 流式成图，并支持直接在浏览器原生 `<canvas>` 完成**手机竖屏彩漫（条漫）、四格小剧场、黑白日漫分格页**拼版与中日传统竖排气泡嵌字导出。
 
-界面使用深色磨砂玻璃风格，布局与交互参考 SillyTavern：左侧配置栏，右侧画廊工作区，底部输入与 Generate 按钮。
+界面延续深色 Catppuccin Mocha 磨砂玻璃设计，零前端框架、零打包构建步骤，开箱即用。
 
-> 当前版本：**2.0.1**（2026-12-23）。本版把 4 套内置提示词预设改为 LittleWhiteBox 场景 Agent 的**五段 LLM 提示词结构**（开场 / 材料与输出去向 / Tag 指南 / 场景规则 / 输出契约），新增 `builtin-lwb-planner-v5`、`builtin-lwb-planner-v45`、`builtin-lwb-single-line`，保留 `builtin-baseline-tags`；多段 system 提示词在发送前合并为一条，兼容只接受单条 system 的端点。2.0.0 重做绘图内核：**V5 走官方流式协议**（`/ai/generate-image-stream` + multipart + MessagePack 帧，边收边解析，中间帧可显示进度）、**角色提示词与归一化坐标**（一图最多 10 个角色）、**结构化提示词**（LLM 返回 `scene + characters[] + negative` JSON，失败自动回退单行 tags）、V5 的 `ucPresetId` / `qualityPresetId` / 透明背景 / Variety Boost 开关、**错误分类与 429/5xx 自动重试**、**请求诊断面板**、V5 Full Medium，以及手机端的角色卡与预设区适配。`npm run verify` **261 项**，另有 `test:sync`（10+32）、`test:nai`（41）、`test:msgpack`（48），`npm test` 共 **392 项**。上一版 1.9.1 重做手机端底部 Tab；1.9.0 新增设备间同步。
+> 当前版本：**3.0.0**（2026-12-24）。**全新模块化重塑版**（原 v2.0 归档于 `backup/v2.0-dsh` 分支，100% 无缝继承本地既有 `data/config.json` API 密钥、45+ 张历史作品、画册、创作记录与局域网双设备同步）：
+> 1. **NovelAI V5 / V4.5 Precise Reference（精确参考）与 Image2Image（图生图）**：完整实现 V5 Multipart 前置二进制图片分片与 HMAC `cache_secret_key` 协议，支持 `character`、`style`、`character&style` 及 V5 专属 `outfit`（服装参考）与原服装保留开关；前端 `<canvas>` 零依赖自动完成 V5 97 个 1MP 标准桶居中裁切与 V4.5 黑边信箱预处理；支持外部 PNG 拖入解析元数据（官方 NAI / A1111 / NAI Atelier）及灯箱一键「V4.5 草稿原图转 Img2Img 升维 V5 Full」。
+> 2. **双锚点角色设定库与精确参考资产柜（`data/characters.json` + `data/references/`）**：角色卡同时锁定固定外貌 Danbooru Tag、多套换装（Outfits）以及专属角色参考图 / V5 服装参考图，生图与分镜时自动融合注入；支持 JSON 导入导出。
+> 3. **AI 分镜台与三合一漫画气泡排版室（`data/comics.json`）**：支持**手机竖屏彩漫（Webtoon）、四格小剧场（4-Koma）、黑白日漫分格页（B5 多模板右起阅读）与自由插画分镜**；生图侧自动注入 `no text` 剥离文字防 AI 乱码假字，台词独立进入 `<canvas>` 气泡嵌字层（支持椭圆对白、呐喊爆炸、心声云朵、旁白方框 4 种气泡，支持拖拽尾巴指向与**中日传统竖排文字排版**），一键导出高清成漫 PNG 或归档入画廊。
+> 4. **持久化队列与前后端全面模块化（`data/jobs.json` + `lib/store/` + `routes/` + `public/js/`）**：前后端彻底告别巨石单文件；队列持久化并在重启后将异常中断任务安全标为 `interrupted`（绝不私自重发扣费）；新增画廊原图打包 ZIP（`/api/history/archive`）。`npm test` 扩展至 **428 项全绿**（`verify` 269 + `test:sync` 10+32 + `test:nai` 42 + `test:msgpack` 48 + `test:v3` 27）。
 
 ## 功能
 
@@ -69,12 +73,17 @@ Windows 下也可以直接双击项目根目录中的 `start-nai-atelier.bat`：
 ```text
 data/config.json     # API Key、模型、参数与提示词（含同步设置，不参与同步）
 data/history.json    # 画廊索引
+data/records.json    # 创作记录与多版本 Tag 演化历史
 data/albums.json     # 画册列表（含封面 coverId）
 data/trash.json      # 回收站索引
 data/prompts.json    # 提示词收藏
+data/characters.json # v3.0 双锚点角色设定库（外貌 Tag + 多套换装 + 参考图绑定）
+data/comics.json     # v3.0 分镜与三合一漫画工程（条漫 / 四格 / 黑白日漫 / 气泡坐标）
+data/jobs.json       # v3.0 持久化队列快照（重启时自动将未完任务安全标为 interrupted）
+data/references/     # v3.0 精确参考图资产柜（index.json + 本地预处理 PNG）
 data/sync-state.json # 同步状态（设备 ID、排序时间、删除墓碑）
 data/backups/        # 每次同步前自动备份的索引（保留最近 5 份）
-outputs/             # 生成的 PNG
+outputs/             # 生成的 PNG 与同名 .json sidecar
 outputs/albums/      # 画册文件夹（按画册 ID）
 outputs/.trash/      # 回收站图片（隐藏目录，不对 /outputs 暴露）
 outputs/.incoming/   # 同步过程中的临时目录，同步结束自动清空
@@ -792,6 +801,7 @@ $env:PORT=4000; npm start
 
 | 版本 | 主要变化 |
 | --- | --- |
+| 3.0.0 | 全新模块化重塑：前后端拆分为 `lib/store/`、`lib/engine.js`、`routes/`、`public/css/` 与原生 ES Modules `public/js/`；新增 V5 / V4.5 Precise Reference（含 V5 服装参考 `outfit`、Multipart 前置二进制分片与 HMAC `cache_secret_key`、浏览器 97 桶裁切 / V4.5 信箱补边）、Image2Image 图生图与灯箱一键原图转 V5 精修、外部 PNG 拖放参数解析、双锚点角色设定库与参考图资产柜、AI 分镜编剧与三合一漫画气泡排版室（条漫 / 四格 / 黑白日漫页 + `<canvas>` 中日传统竖排气泡嵌字）、持久化任务队列崩溃安全恢复及原图打包 ZIP；全量测试扩至 428 项 |
 | 2.0.1 | 内置提示词预设改为 LWB 场景 Agent 五段 LLM 提示词结构：`builtin-baseline-tags`（1 块）、`builtin-lwb-planner-v5`（5 块，JSON）、`builtin-lwb-planner-v45`（5 块，JSON）、`builtin-lwb-single-line`（4 块，单行 tags）；新增 `mergeSystemMessages()` 合并相邻 system 块；`npm run verify` 扩到 261 项 |
 | 2.0.0 | 绘图内核重做：V5 流式协议（multipart + MessagePack，中间帧进度）、角色提示词与归一化坐标、结构化提示词 JSON（失败回退 tags）、提示词预设（4 套内置 + 导入导出）、`ucPresetId` / `qualityPresetId` / 透明背景 / Variety Boost、错误分类与 429/5xx 自动重试、请求诊断面板、V5 Full Medium；`lib/` 拆分能力表 / 编译 / 请求体 / 传输 / 流解析；自检 259 项 + `test:nai` 41 项 + `test:msgpack` 48 项 |
 | 1.9.1 | 手机端底部 Tab 重构：画廊 / 生成 / 队列 / 设置四个全屏页面、通栏双列卡片、画册与操作底部弹层、生成页最近作品条、记录详情底部抽屉、多选模式、安全区适配；桌面端不变 |

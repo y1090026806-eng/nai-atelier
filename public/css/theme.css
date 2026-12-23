@@ -1,0 +1,169 @@
+/* ==========================================================================
+   NAI Atelier v3.0 — Theme & Design Tokens (Catppuccin Mocha Frosted Glass)
+   ========================================================================== */
+
+:root {
+  --bg-crust: #0d0d14;
+  --bg-mantle: #13131d;
+  --bg-base: #181825;
+  --bg-surface0: rgba(30, 30, 46, 0.76);
+  --bg-surface1: rgba(41, 42, 62, 0.78);
+  --bg-surface2: rgba(54, 56, 80, 0.72);
+  --bg-elevated: rgba(26, 27, 41, 0.92);
+  --bg-input: rgba(15, 16, 25, 0.78);
+
+  --border-subtle: rgba(180, 190, 254, 0.11);
+  --border-strong: rgba(203, 166, 247, 0.28);
+  --border-focus: rgba(203, 166, 247, 0.65);
+
+  --text-main: #cdd6f4;
+  --text-sub: #a6adc8;
+  --text-muted: #7f849c;
+  --text-faint: #585b70;
+
+  --accent-mauve: #cba6f7;
+  --accent-blue: #89b4fa;
+  --accent-sapphire: #74c7ec;
+  --accent-green: #a6e3a1;
+  --accent-peach: #fab387;
+  --accent-yellow: #f9e2af;
+  --accent-red: #f38ba8;
+
+  --grad-primary: linear-gradient(135deg, #cba6f7 0%, #89b4fa 100%);
+  --grad-glow: radial-gradient(circle at 20% 15%, rgba(203, 166, 247, 0.13), transparent 52%),
+               radial-gradient(circle at 85% 82%, rgba(137, 180, 250, 0.11), transparent 52%);
+
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-pill: 999px;
+
+  --shadow-card: 0 10px 30px rgba(4, 5, 12, 0.42);
+  --shadow-float: 0 18px 48px rgba(3, 4, 10, 0.64);
+  --blur-glass: blur(18px) saturate(140%);
+
+  --font-sans: "Inter", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", "Consolas", ui-monospace, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background-color: var(--bg-crust);
+  background-image: var(--grad-glow);
+  color: var(--text-main);
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+/* Scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(166, 173, 200, 0.2);
+  border-radius: var(--radius-pill);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(203, 166, 247, 0.42);
+}
+
+/* Base Interactive Elements */
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled,
+input:disabled,
+select:disabled,
+textarea:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+input[type="text"],
+input[type="password"],
+input[type="url"],
+input[type="number"],
+input[type="search"],
+select,
+textarea {
+  width: 100%;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 7px 10px;
+  color: var(--text-main);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+
+textarea {
+  resize: vertical;
+  min-height: 58px;
+  line-height: 1.5;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 2px rgba(203, 166, 247, 0.16);
+}
+
+code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(203, 166, 247, 0.12);
+  color: var(--accent-mauve);
+}
+
+.glass {
+  background: var(--bg-surface0);
+  backdrop-filter: var(--blur-glass);
+  -webkit-backdrop-filter: var(--blur-glass);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.muted {
+  color: var(--text-muted);
+}
