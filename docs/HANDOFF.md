@@ -1,6 +1,7 @@
 # NAI Atelier — 对话交接说明
 
 > **这份文档是唯一主副本**（仓库 `docs/HANDOFF.md`，随代码一起 `git pull`）。工作区里的 `NAI-Atelier-HANDOFF.md` 只是指向这里的短说明，不要再往那边写内容。
+> **新接手 Agent 先读**：项目根 `AGENTS.md` 和 `docs/ANTIGRAVITY-HANDOFF.md`（2026-12-23 的当前快照）。本文件保留长期细节。
 > 两端（电脑 / 手机）用同一份代码 + 应用内「设备间同步」，不需要手工搬运；操作步骤见 [DEVICE-SYNC.md](DEVICE-SYNC.md)。
 > 交接时间：2026-11-26 01:45（Asia/Shanghai）
 > 最近维护：2026-11-26 03:45 — 版本 1.5.0：新增画册（真实文件夹 + 归档/筛选/重命名/删除）；新增单张作品删除；灯箱支持编辑最终提示词 / 负面词 / 模型后重画，并自动打开新图、用 ← → 快速翻页对比；修复「预设保存不生效」的根因——浏览器缓存旧 `app.js`，现在 `public/` 静态资源强制 no-store 且页面带 `?v=` 版本号。`npm run verify` 扩到 82 项，隔离 UI 审计 29 项、线上只读冒烟 16 项，全程假 Key，未消耗额度。
@@ -11,6 +12,7 @@
 > 最近维护：2026-11-26 — 布局再平衡（前端，未改后端 / 接口 / 版本号）：输入区改为紧凑命令条（默认 2 行、自动增高、可展开编辑），队列改为浮层抽屉不再挤占画廊；画廊新增详细 / 紧凑双密度（矮屏自动紧凑、可手动切换并持久化），短屏断点压缩顶栏 / 画廊头 / 画册栏；桌面侧栏可折叠、新增专注画廊（Esc 退出）。`npm run verify` 仍为 **235/235**，无头 Chrome 隔离 UI **30/30**，1272 / 1366 / 1440 / 1920 / 390 均无横向溢出。
 > 最近维护：2026-11-27 — 版本 1.9.0：新增**设备间同步**（电脑 ↔ 手机）。两端各自离线生图，连同一 Wi-Fi 时在画廊头部「同步」面板里点「开始同步」，双向合并作品 / 画册 / 创作记录 / 回收站 / 提示词收藏；删除靠墓碑传播、排序靠时间戳、图片按 SHA-256 校验、同步前自动备份索引到 `data/backups/`。同步是**独立监听端口**（默认 `3801`，绑 `0.0.0.0`，只暴露 `/sync/*` 并要求 Bearer 口令），主应用仍只监听 `127.0.0.1`；`data/config.json` 里的 API Key **不参与同步**。`npm run verify` **244/244**，新增 `npm run test:sync`（10 项合并单测 + 32 项双实例端到端，全部通过）；文档见 [DEVICE-SYNC.md](DEVICE-SYNC.md) 与本文件 §13。代码已提交（`02ae1f5`）并推送到 GitHub 仓库（现为公开，分支 `main` + 标签 `v1.9.0`）。
 > 最近维护：2026-11-27 — 版本 2.0.0（绘图内核重做）：NovelAI V5 改走官方**流式协议**（`/ai/generate-image-stream` + multipart 单字段 `request` + 4 字节长度前缀的 MessagePack 帧，边收边解析、中间帧推进度、`samp_ix!==0` 只当预览）；新增**角色提示词与归一化坐标**（`characterPrompts` + `v4_prompt/char_captions` 同源同序，一图最多 10 角色，未给坐标时按人数自动排 0.5 / 0.33·0.67 / 0.28·0.5·0.72）；新增**结构化提示词**（LLM 返回 `{title,scene,characters[],negative}`，解析失败自动回退单行 tags）；新增**提示词预设**（4 套内置预设照搬 LittleWhiteBox 场景 Agent 的 LLM 提示词分层（开场 / 材料 / Tag 指南 / 场景规则 / 输出契约，每段独立成块），可保存 / 导入 / 导出 / 另存，导入同名自动加 `(2)`）；V5 新增 `ucPresetId` / `qualityPresetId` / 透明背景 / Variety Boost（`skip_cfg_above_sigma`）与 **V5 Full Medium**；请求新增**错误分类 + 429/5xx 自动重试**与**诊断面板**（`data/diagnostics.json`，保留 30 条）；代码拆出 `lib/`（能力表 / 编译 / 请求体 / 传输 / 流解析 / msgpack / 预设 / 解析 / tag 工具），新增 `npm run test:nai`（41 项）与 `npm run test:msgpack`（48 项）。`npm run verify` 扩到 **261 项**。上一版 1.9.1 重做手机端底部 Tab；1.9.0 新增设备间同步。
+> 最近维护：2026-12-23 — 版本 **2.0.1**：将 4 套内置提示词预设改为 LittleWhiteBox 场景 Agent 的五段 LLM 提示词结构（开场 / 材料与输出去向 / Tag 指南 / 场景规则 / 输出契约）；新增 `builtin-lwb-planner-v5`、`builtin-lwb-planner-v45`、`builtin-lwb-single-line`，保留 `builtin-baseline-tags`。`server.js` 新增 `mergeSystemMessages()`，把相邻 system 块合并为一条（空行分段），兼容只接受单条 system 的端点。`npm run verify` **261/261**；交接快照见 `docs/ANTIGRAVITY-HANDOFF.md`。
 > 用途：在新对话中继续开发、维护或排查 NAI Atelier 时，先阅读本文件。
 > 注意：本项目在本地 `data/config.json` 中保存用户私密 API Key（该文件已被 `.gitignore` 忽略，不会进入仓库），并包含本地图片。不要读取、打印、复制或提交 `data/config.json` 的真实 Key；不要删除 `outputs/` 里的用户作品（现在也包括回收站 `outputs/.trash/` 与 `data/trash.json`）。
 
@@ -34,9 +36,9 @@
 | 桌面快捷方式 | `%USERPROFILE%\Desktop\NAI Atelier.lnk` |
 | 一键启动脚本 | `D:\NAI-Atelier\start-nai-atelier.bat` |
 | 快捷方式图标 | `D:\NAI-Atelier\nai-atelier.ico` |
-| 当前版本 | 1.9.0（设备间同步：局域网双向合并作品 / 画册 / 记录 / 回收站 / 提示词；保留 1.8.0 创作记录、1.7.0 PNG 元数据 / 画册 / 队列 / 回收站等功能） |
-| 当前服务状态 | 以实际 `/api/health` 为准；本次改完需重启服务才会返回 `version:"1.9.0"`。正常时进程以 `node server.js` 在 `D:\NAI-Atelier` 隐藏窗口运行，日志 `server.out.log` / `server.err.log`。桌面快捷方式可重新打开；若已停止，双击快捷方式即可重启 |
-| 代码仓库 | **公开** GitHub：<https://github.com/y1090026806-eng/nai-atelier>（分支 `main`，最新标签 `v1.9.0`）；本地 `D:\NAI-Atelier` 已是 git 仓库，remote `origin` 指向它。1.8.0 为 `4c4556a` + 标签 `v1.8.0`；1.9.0 为 `02ae1f5` + 标签 `v1.9.0`，已推送到远端。 |
+| 当前版本 | **2.0.1**（V5 流式绘图内核 + 角色提示词/坐标 + 结构化提示词 + 错误分类与重试 + 诊断面板 + LWB 五段式内置提示词预设） |
+| 当前服务状态 | **交接时（2026-12-23）服务未运行**，3000/3800/3801 无监听；需要时双击桌面快捷方式或运行 `npm start`。启动后 `/api/health` 应返回 `version:"2.0.1"`。进程日志 `server.out.log` / `server.err.log`。 |
+| 代码仓库 | **公开** GitHub：<https://github.com/y1090026806-eng/nai-atelier>（分支 `main`，最新标签 `v2.0.1`）；本地 `D:\NAI-Atelier` 已是 git 仓库，remote `origin` 指向它。最近代码提交 `20df24b`，2.0.0 为 `c85cc4e`，均已推送。 |
 | 历史作品 | 数量以实际 `outputs/` 为准，全部是用户自己生成的，不要误删；`outputs/albums/` 与 `outputs/.trash/` 也属于用户数据；图片旁 `.json` sidecar 同样是用户数据；1.8.0 起 `data/records.json` 保存创作记录与 Tag 版本 |
 | 用户已有数据 | 用户已有 LLM 预设、画册与作品（以实际 `data/` 与 `outputs/` 为准，不要清空 `presets`、`albums` 或用户作品）；旧作品已在首次 1.8.0 启动时迁移为独立记录（原始输入为空）；旧作品可在画廊点「元数据」补写 PNG 内嵌与 sidecar |
 
@@ -51,6 +53,9 @@ D:\DSH工作区\NAI-LLM
 ```powershell
 cd D:\NAI-Atelier
 ```
+
+- 工作区里的 `D:\DSH工作区\NAI-LLM\repo` 是同一仓库的镜像/旧克隆，**不要在那里开发**；`D:\DSH工作区\NAI-LLM\extract` 是参考资料（含 LWB 源码与旧副本）。
+- 如果使用 Google Antigravity，项目根或外层工作区的 `AGENTS.md` 会自动加载；当前交接先读 `AGENTS.md` 与 `docs/ANTIGRAVITY-HANDOFF.md`。
 
 ## 3. 文件结构
 
@@ -215,14 +220,17 @@ Get-NetTCPConnection -State Listen -LocalPort 3000
 
 ```powershell
 cd D:\NAI-Atelier
-npm run verify       # 244 项，约 30 秒
+npm test             # 392 项全跑：verify + 同步 + 绘图 + MessagePack，约 1 分钟
+npm run verify       # 261 项，约 30 秒
 npm run test:sync    # 10 项合并单测 + 32 项双实例端到端，约 40 秒
+npm run test:nai     # 41 项纯函数单测
+npm run test:msgpack # 48 项 MessagePack / V5 帧解析单测
 ```
 
-- 在随机空闲端口 + 临时 `DATA_DIR`/`OUTPUTS_DIR` 启动真实 `server.js`，配合本地假 LLM/NovelAI 上游，跑 **244 项**检查（含 1.7.0 元数据、1.8.0 创作记录、1.9.0 同步路由的基础覆盖）。
+- 在随机空闲端口 + 临时 `DATA_DIR`/`OUTPUTS_DIR` 启动真实 `server.js`，配合本地假 LLM/NovelAI 上游，跑 **261 项**检查（含 2.0.0 的 V5 流式、角色提示词与坐标、结构化回退、预设/诊断检查，1.9.0 同步路由的基础覆盖）。
 - `test:sync` 会额外起**两个**独立实例（各自 data/outputs/端口 + 各自同步端口），验证首次全量、幂等零搬运、排序与回收站 / 彻底删除的双向传播、错口令 401、对方离线 502、重启后设置保留。
 - 不读取真实配置、不访问外网、不消耗额度；结束自动清理临时目录。
-- 当前最新代码为 **244/244 + 10/10 + 32/32**；失败行会打印具体检查名。
+- 当前最新代码（2026-12-23）为 **261/261 + 10/10 + 32/32 + 41/41 + 48/48**，合计 392 项全过；失败行会打印具体检查名。
 - 自检里的版本号从 `package.json` 读取，升版本只需改 `package.json` / `server.js` 的 `APP_VERSION` / `index.html` 徽章与 `?v=`。
 
 ### 代码提交与 GitHub 同步
@@ -626,6 +634,11 @@ git push origin --tags
    - `npm run test:sync` 仍为 32 项，未受影响。
    - 未访问外网、未读取真实配置、未消耗任何 Anlas。
 
+0.1. **2.0.1：内置提示词预设五段结构（2026-12-23）**
+   - `npm run verify` **261/261**：新增内置预设多块结构（开场 / 材料与输出去向 / Tag 指南 / 场景规则 / 输出契约）与 `mergeSystemMessages()` 多段 system 合并检查。
+   - `npm run test:sync` **10/10 + 32/32**、`npm run test:nai` **41/41**、`npm run test:msgpack` **48/48**；`npm test` 合计 392 项全过。
+   - 交接时服务未运行；未读取真实 `data/config.json`，未调用真实 LLM / NovelAI，未消耗额度。
+
 1. **后端**
    - 使用 mock LLM / mock NovelAI 完成全链路测试。
    - 验证 OpenAI 标签生成、Gemini URL 和请求体。
@@ -751,10 +764,10 @@ git push origin --tags
    ```powershell
    cd D:\NAI-Atelier
    ```
-3. 阅读代码前先浏览 `README.md`，再读 `server.js`、`public/app.js`、`public/index.html`、`public/style.css`；涉及手机 / 双端需求时先看 `docs/DEVICE-SYNC.md` 与本文件 §13。
+3. 先读项目根 `AGENTS.md` 和 `docs/ANTIGRAVITY-HANDOFF.md`，再浏览 `README.md`；阅读代码时看 `server.js`、`lib/nai/*`、`public/app.js`、`public/index.html`、`public/style.css`；涉及手机 / 双端需求时先看 `docs/DEVICE-SYNC.md` 与本文件 §13。
 4. 不要读取或输出 `data/config.json` 的内容；需要了解配置结构时，看 `server.js` 中的 `DEFAULT_CONFIG` 与 `normalizeConfig()`。
 5. 修改前先确认用户需求；不要移动项目回旧路径、不要删除桌面快捷方式、不要删除图片或画册。
-6. 如果用户要求继续开发，先说明会改动哪些文件；改完先跑 `npm run verify`，再浏览器刷新验证（`public/` 已 no-store，普通刷新即可；从旧版本升级时建议一次 `Ctrl+F5`），后端改动要重启服务。
+6. 如果用户要求继续开发，先说明会改动哪些文件；改完先跑 `npm test`（至少 `npm run verify`），再浏览器刷新验证（`public/` 已 no-store，普通刷新即可；从旧版本升级时建议一次 `Ctrl+F5`），后端改动要重启服务。
 
 ## 11. 用户偏好 / 交流约定
 
@@ -773,12 +786,13 @@ git push origin --tags
 - ~~导出 PNG 元数据或配套 JSON~~（1.7.0 已实现：PNG `parameters` / `NAI-Atelier` 文本块 + `.json` sidecar + ZIP 导出）。
 - ~~画册封面、拖拽排序、跨画册批量移动~~（1.6.0 已实现）。
 - ~~NovelAI V5 流式协议 / 角色提示词与坐标~~（2.0.0 已实现：`generate-image-stream` + MessagePack 帧、`characterPrompts` + `char_captions`）。
-- ~~LLM 提示词预设（含导入 / 导出）~~（2.0.0 已实现：4 套内置，按 LWB 五段结构拆分 + 保存 / 更新 / 导入 / 导出 / 另存）。
+- ~~LLM 提示词预设（含导入 / 导出）~~（2.0.0 已实现预设机制；2.0.1 将内置预设改为 LWB 五段结构：4 套内置 + 保存 / 更新 / 导入 / 导出 / 另存）。
 - ~~结构化提示词（场景 + 角色 JSON）~~（2.0.0 已实现：JSON 契约 + 失败回退单行 tags）。
 - ~~错误分类 / 自动重试 / 请求诊断~~（2.0.0 已实现）。
 - ~~V5 的 ucPresetId / qualityPresetId / 透明背景 / Variety Boost / V5 Full Medium~~（2.0.0 已实现）。
 - **Vibe 氛围转移**（`/ai/encode-vibe` + `reference_image_multiple_cached`）：2.0.0 未做——需要先有参考图上传与编码缓存（编码会消耗 Anlas），建议单独一版。
 - **角色库**：把角色设定跨作品复用（现在只有单次生成的角色卡）；可参考 LittleWhiteBox 的 `character-library`（别名 / 多形态 / 与画册绑定）。
+- **分镜 / 一段描述生成多张**：一次生成 1–4 张，同一 `recordId`，可单独重试。
 - **队列持久化**：现在队列在进程内，重启即丢；落盘为 `data/jobs.json` 可让长任务在关掉页面后继续。
 - **图库分页 / 虚拟滚动**：作品上千张时首屏渲染仍是全量。
 - 打包为 Windows 独立启动器（Electron/服务封装）。
@@ -796,6 +810,8 @@ git push origin --tags
 - ~~画册分类 + 真实文件夹~~（1.5.0 已实现）。
 - ~~编辑提示词 / 模型后重画 + 图片快捷翻页对比~~（1.5.0 已实现）。
 - ~~预设保存被旧缓存掩盖~~（1.5.0 已修复：public no-store + `?v=` 版本号）。
+
+> 更完整的借鉴计划与实施状态见 `docs/DRAW-BORROW-PLAN.md`（2026-12-23 归档，原行号基于 v1.9.1，改动前请按符号搜索）。
 
 16. **1.8.0：创作记录 + 预设导入导出 + 提示词大编辑器（2026-11-26）**
     - `npm run verify` 扩到 **244/244 全部通过**：新增记录标题解析（`TITLE:` / JSON）、原始输入、Tag 版本重 roll、版本生图、版本标题 / Tags 编辑、重复输入归组、记录 404 等检查；假上游 + 临时目录，不消耗额度。

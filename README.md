@@ -4,7 +4,7 @@
 
 界面使用深色磨砂玻璃风格，布局与交互参考 SillyTavern：左侧配置栏，右侧画廊工作区，底部输入与 Generate 按钮。
 
-> 当前版本：**2.0.0**（2026-11-27）。本版重做绘图内核：**V5 走官方流式协议**（`/ai/generate-image-stream` + multipart + MessagePack 帧，边收边解析，中间帧可显示进度）、**角色提示词与归一化坐标**（一图最多 10 个角色，双人以上不再串装）、**结构化提示词**（LLM 直接返回 `scene + characters[] + negative` 的 JSON，失败自动回退单行 tags）、**提示词预设**（4 个内置预设照搬 LittleWhiteBox 场景 Agent 的**LLM 提示词分层**——开场 / 材料与输出去向 / Tag 指南 / 场景规则 / 输出契约，每段是独立提示词块，可单独改、单独对比，支持保存 / 导入 / 导出）、V5 的 `ucPresetId` / `qualityPresetId` / 透明背景 / Variety Boost 开关、**错误分类与 429/5xx 自动重试**、**请求诊断面板**，以及手机端的角色卡与预设区适配。`npm run verify` 扩到 **261 项**，并新增 `npm run test:nai`（41 项纯函数单测）与 `npm run test:msgpack`。上一版 1.9.1 重做手机端底部 Tab；1.9.0 新增设备间同步。
+> 当前版本：**2.0.1**（2026-12-23）。本版把 4 套内置提示词预设改为 LittleWhiteBox 场景 Agent 的**五段 LLM 提示词结构**（开场 / 材料与输出去向 / Tag 指南 / 场景规则 / 输出契约），新增 `builtin-lwb-planner-v5`、`builtin-lwb-planner-v45`、`builtin-lwb-single-line`，保留 `builtin-baseline-tags`；多段 system 提示词在发送前合并为一条，兼容只接受单条 system 的端点。2.0.0 重做绘图内核：**V5 走官方流式协议**（`/ai/generate-image-stream` + multipart + MessagePack 帧，边收边解析，中间帧可显示进度）、**角色提示词与归一化坐标**（一图最多 10 个角色）、**结构化提示词**（LLM 返回 `scene + characters[] + negative` JSON，失败自动回退单行 tags）、V5 的 `ucPresetId` / `qualityPresetId` / 透明背景 / Variety Boost 开关、**错误分类与 429/5xx 自动重试**、**请求诊断面板**、V5 Full Medium，以及手机端的角色卡与预设区适配。`npm run verify` **261 项**，另有 `test:sync`（10+32）、`test:nai`（41）、`test:msgpack`（48），`npm test` 共 **392 项**。上一版 1.9.1 重做手机端底部 Tab；1.9.0 新增设备间同步。
 
 ## 功能
 
@@ -706,7 +706,7 @@ DELETE /api/history/<id>?permanent=1  # 彻底删除，无法恢复
 
 ### `GET /api/health`
 
-返回运行状态，便于检查服务是否启动（2.0.0 的 `version` 为 `2.0.0`）。
+返回运行状态，便于检查服务是否启动（2.0.1 的 `version` 为 `2.0.1`）。
 
 ## 目录结构
 
@@ -792,6 +792,7 @@ $env:PORT=4000; npm start
 
 | 版本 | 主要变化 |
 | --- | --- |
+| 2.0.1 | 内置提示词预设改为 LWB 场景 Agent 五段 LLM 提示词结构：`builtin-baseline-tags`（1 块）、`builtin-lwb-planner-v5`（5 块，JSON）、`builtin-lwb-planner-v45`（5 块，JSON）、`builtin-lwb-single-line`（4 块，单行 tags）；新增 `mergeSystemMessages()` 合并相邻 system 块；`npm run verify` 扩到 261 项 |
 | 2.0.0 | 绘图内核重做：V5 流式协议（multipart + MessagePack，中间帧进度）、角色提示词与归一化坐标、结构化提示词 JSON（失败回退 tags）、提示词预设（4 套内置 + 导入导出）、`ucPresetId` / `qualityPresetId` / 透明背景 / Variety Boost、错误分类与 429/5xx 自动重试、请求诊断面板、V5 Full Medium；`lib/` 拆分能力表 / 编译 / 请求体 / 传输 / 流解析；自检 259 项 + `test:nai` 41 项 + `test:msgpack` 48 项 |
 | 1.9.1 | 手机端底部 Tab 重构：画廊 / 生成 / 队列 / 设置四个全屏页面、通栏双列卡片、画册与操作底部弹层、生成页最近作品条、记录详情底部抽屉、多选模式、安全区适配；桌面端不变 |
 | 1.9.0 | 设备间同步：局域网口令认证的双向合并（作品 / 画册 / 创作记录 / 回收站 / 提示词），删除墓碑、排序时间戳、SHA-256 文件校验、同步前自动备份索引；画廊「同步」面板；`npm run test:sync`（10 单测 + 32 双实例端到端） |
