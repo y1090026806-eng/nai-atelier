@@ -97,6 +97,15 @@ const MOCK_LLM_STRUCTURED = JSON.stringify({
   negative: 'lowres, bad anatomy',
 });
 
+const MOCK_LLM_CHARS_ONLY = JSON.stringify({
+  title: '纯角色特写',
+  scene: '',
+  characters: [
+    { name: '爱丽丝', prompt: '1girl, silver hair, red eyes, white dress', uc: 'hat', center: { x: 0.5, y: 0.5 } },
+  ],
+  negative: 'extra fingers',
+});
+
 function buildZip(entries) {
   const zip = new AdmZip();
   for (const [name, buffer] of entries) zip.addFile(name, buffer);
@@ -222,7 +231,12 @@ async function startMock() {
         res.end('{"error":{"message":"mock bad key"}}');
         return;
       }
-      const content = mock.llmMode === 'structured' ? MOCK_LLM_STRUCTURED : MOCK_LLM_TAGS;
+      const content =
+        mock.llmMode === 'structured'
+          ? MOCK_LLM_STRUCTURED
+          : mock.llmMode === 'structured-chars-only'
+            ? MOCK_LLM_CHARS_ONLY
+            : MOCK_LLM_TAGS;
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(
         JSON.stringify({
@@ -3428,6 +3442,150 @@ async function run() {
       String(fallbackRun.body?.result?.llmTags || '').includes('city_lights'),
     JSON.stringify(fallbackRun.body?.result?.llmTags),
   );
+
+  /* 2.0 衔接闭环回归：V5 中间帧 SSE / 2.0 元数据字段 / 结构化重 Roll / 纯角色空场景 / 重启持久化 */
+  await setConfig({
+    llm: { structuredOutput: true },
+    novelai: {
+      model: 'nai-diffusion-5-full',
+      ucPresetId: 'light',
+      qualityPresetId: 'light',
+      transparentBackground: true,
+      basePositive: '',
+      artistPrompt: '',
+    },
+  });
+  await setMockMode({ llmMode: 'structured', naiMode: 'ok' });
+
+  const v5StreamRun = await generate('V5 流式中间帧与持久化回归测试', { stream: true });
+  const v5SseEvents = parseSse(v5StreamRun.text);
+  const v5FrameEvent = v5SseEvents.find(
+    (entry) =>
+      entry.event === 'stage' &&
+      entry.data?.stage === 'nai' &&
+      String(entry.data?.message || '').includes('中间帧'),
+  );
+  const v5StreamItem = v5SseEvents.find((entry) => entry.event === 'done')?.data?.result;
+  check(
+    'V5 流式生成在 SSE 中推送中间帧进度',
+    v5StreamRun.status === 200 && Boolean(v5FrameEvent) && Boolean(v5StreamItem?.id),
+    JSON.stringify(v5SseEvents.map((entry) => entry.data?.message || entry.event)),
+  );
+
+  const v5MetaRes = await request('GET', `/api/history/${encodeURIComponent(v5StreamItem?.id || '')}/metadata`);
+  const v5Meta = v5MetaRes.body?.metadata || {};
+  check(
+    '元数据快照包含角色提示词与 V5 预设/透明背景字段',
+    v5MetaRes.status === 200 &&
+      Array.isArray(v5Meta.characters) &&
+      v5Meta.characters.length === 2 &&
+      v5Meta.structured === true &&
+      v5Meta.ucPresetId === 'light' &&
+      v5Meta.qualityPresetId === 'light' &&
+      v5Meta.transparentBackground === true,
+    JSON.stringify({
+      characters: v5Meta.characters?.length,
+      ucPresetId: v5Meta.ucPresetId,
+      transparentBackground: v5Meta.transparentBackground,
+    }),
+  );
+
+  const structRerollJob = await enqueueJob({
+    kind: 'reroll',
+    recordId: v5StreamItem?.recordId,
+  });
+  const structRerollDone = await waitForJob(structRerollJob.body?.job?.id);
+  const structRerollVariant = structRerollDone.result?.variant;
+  check(
+    '结构化模式下记录重 Roll 保留角色数组与负面词',
+    structRerollDone.status === 'done' &&
+      structRerollVariant?.structured === true &&
+      Array.isArray(structRerollVariant?.characters) &&
+      structRerollVariant.characters.length === 2 &&
+      String(structRerollVariant?.negative || '').includes('lowres'),
+    JSON.stringify(structRerollVariant),
+  );
+
+  await setConfig({ novelai: { transparentBackground: false } });
+  await setMockMode({ llmMode: 'structured-chars-only' });
+  const charsOnlyRun = await generate('纯角色无全局场景回归测试');
+  const charsOnlyItem = charsOnlyRun.body?.result;
+  check(
+    '纯角色无全局场景 JSON 可正常编译出图而不误报空提示词',
+    charsOnlyRun.status === 200 &&
+      charsOnlyItem?.prompt === '' &&
+      Array.isArray(charsOnlyItem?.characters) &&
+      charsOnlyItem.characters.length === 1 &&
+      mock.naiRequests.at(-1)?.parameters?.characterPrompts?.length === 1,
+    JSON.stringify({
+      status: charsOnlyRun.status,
+      body: charsOnlyRun.body,
+    }),
+  );
+
+  await stopApp();
+  await startApp();
+
+  const historyAfter20Restart = await request('GET', '/api/history');
+  const restoredV5Item = (historyAfter20Restart.body?.items || []).find(
+    (entry) => entry.id === v5StreamItem?.id,
+  );
+  check(
+    '服务重启后历史记录仍保留角色与 V5 预设/透明背景字段',
+    Boolean(restoredV5Item) &&
+      Array.isArray(restoredV5Item.characters) &&
+      restoredV5Item.characters.length === 2 &&
+      restoredV5Item.structured === true &&
+      restoredV5Item.ucPresetId === 'light' &&
+      restoredV5Item.qualityPresetId === 'light' &&
+      restoredV5Item.transparentBackground === true,
+    JSON.stringify(restoredV5Item),
+  );
+
+  const charsOnlyRecordAfterRestart = await request(
+    'GET',
+    `/api/records/${encodeURIComponent(charsOnlyItem?.recordId || '')}`,
+  );
+  check(
+    '服务重启后纯角色无场景的记录版本不会被丢弃',
+    charsOnlyRecordAfterRestart.status === 200 &&
+      charsOnlyRecordAfterRestart.body?.record?.variants?.[0]?.characters?.length === 1,
+    JSON.stringify(charsOnlyRecordAfterRestart.body),
+  );
+
+  await setConfig({
+    novelai: {
+      ucPresetId: 'heavy',
+      qualityPresetId: 'standard',
+      transparentBackground: false,
+    },
+  });
+  const rerenderV5AfterRestart = await rerender(v5StreamItem?.id, { seedMode: 'same' });
+  const rerenderV5Params = mock.naiRequests.at(-1)?.parameters || {};
+  check(
+    '重启后重画多角色作品仍沿用原图的角色、V5 预设与透明背景',
+    rerenderV5AfterRestart.status === 200 &&
+      rerenderV5Params.characterPrompts?.length === 2 &&
+      rerenderV5Params.ucPresetId === 'light' &&
+      rerenderV5Params.qualityPresetId === 'light' &&
+      rerenderV5Params.straight_alpha === true,
+    JSON.stringify({
+      status: rerenderV5AfterRestart.status,
+      chars: rerenderV5Params.characterPrompts?.length,
+      ucPresetId: rerenderV5Params.ucPresetId,
+      straight_alpha: rerenderV5Params.straight_alpha,
+    }),
+  );
+
+  const rerenderCharsOnly = await rerender(charsOnlyItem?.id, { prompt: '' });
+  check(
+    '纯角色无场景作品以空场景词重画仍可成功',
+    rerenderCharsOnly.status === 200 &&
+      mock.naiRequests.at(-1)?.parameters?.characterPrompts?.length === 1,
+    JSON.stringify(rerenderCharsOnly.body),
+  );
+
+  await setMockMode({ llmMode: 'ok', naiMode: 'ok' });
   await setConfig({ llm: { structuredOutput: false } });
 }
 

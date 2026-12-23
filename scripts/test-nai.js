@@ -96,11 +96,21 @@ check('V5 Full 走 msgpack 流式端点', () => {
   assert.equal(caps.maxCharacters, 10);
 });
 
-check('V5 Medium 锁定蒸馏步数与采样器', () => {
+check('V5 Medium 锁定蒸馏步数、采样器与噪声调度', () => {
   const caps = resolveCapabilities('nai-diffusion-5-full-medium');
   assert.equal(caps.lockedSteps, 14);
   assert.equal(caps.lockedSampler, 'k_euler_ancestral');
+  assert.equal(caps.lockedNoiseSchedule, 'karras');
   assert.equal(caps.family, 'v5');
+  const listed = listModelCapabilities().find((item) => item.id === 'nai-diffusion-5-full-medium');
+  assert.equal(listed?.lockedNoiseSchedule, 'karras');
+});
+
+check('前端下拉的 nai-diffusion-3 精确命中能力表', () => {
+  const listed = listModelCapabilities().find((item) => item.id === 'nai-diffusion-3');
+  assert.ok(listed, 'listModelCapabilities 缺少 nai-diffusion-3');
+  assert.equal(listed.supportsCharacterPrompts, false);
+  assert.equal(listed.maxCharacters, 0);
 });
 
 check('V4.5 走图片端点并支持角色提示词', () => {
@@ -269,14 +279,15 @@ check('V5 请求体带角色时开启 use_coords 并同步两处角色', () => {
   );
 });
 
-check('V5 Medium 请求体用锁定的步数与采样器', () => {
+check('V5 Medium 请求体用锁定的步数、采样器与噪声调度', () => {
   const model = 'nai-diffusion-5-full-medium';
   const capabilities = resolveCapabilities(model);
-  const nai = novai({ model, steps: 40, sampler: 'k_dpmpp_2m' });
+  const nai = novai({ model, steps: 40, sampler: 'k_dpmpp_2m', noiseSchedule: 'exponential' });
   const compiled = compilePrompt({ novai: nai, capabilities, tags: ['rain'] });
   const payload = buildV5Payload({ novai: nai, compiled, capabilities, seed: 7 });
   assert.equal(payload.parameters.steps, 14);
   assert.equal(payload.parameters.sampler, 'k_euler_ancestral');
+  assert.equal(payload.parameters.noise_schedule, 'karras');
 });
 
 check('旧模型请求体：params_version 3、不发流式字段', () => {

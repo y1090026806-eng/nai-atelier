@@ -1304,6 +1304,8 @@ function buildMetadataSnapshot(item) {
     userText: item.userText || '',
     prompt: item.prompt,
     llmTags: item.llmTags,
+    characters: Array.isArray(item.characters) ? clone(item.characters) : [],
+    structured: Boolean(item.structured),
     negativePrompt: item.negativePrompt,
     model: item.model,
     sampler: item.sampler,
@@ -1315,6 +1317,10 @@ function buildMetadataSnapshot(item) {
     height: item.height,
     seed: item.seed,
     qualityToggle: item.qualityToggle,
+    ucPresetId: normalizeUcPreset(item.ucPresetId),
+    qualityPresetId: normalizeQualityPreset(item.qualityPresetId),
+    transparentBackground: Boolean(item.transparentBackground),
+    varietyBoost: Boolean(item.varietyBoost),
     llmProvider: item.llmProvider,
     llmModel: item.llmModel,
     createdAt: item.createdAt,
@@ -1612,6 +1618,14 @@ function normalizeHistoryRecord(raw) {
     userText: asString(raw.userText, '').slice(0, MAX_INPUT_CHARS),
     prompt: asString(raw.prompt, '').slice(0, MAX_RERENDER_PROMPT),
     llmTags: asString(raw.llmTags, '').slice(0, 8_000),
+    characters: normalizeCharacters(raw.characters),
+    structured: Boolean(raw.structured),
+    promptWarnings: Array.isArray(raw.promptWarnings)
+      ? raw.promptWarnings
+          .filter((entry) => typeof entry === 'string' && entry.trim())
+          .map((entry) => entry.trim().slice(0, 300))
+          .slice(0, 6)
+      : [],
     negativePrompt: asString(raw.negativePrompt, '').slice(0, 8_000),
     model: asString(raw.model, '').slice(0, 120),
     sampler: asString(raw.sampler, '').slice(0, 80),
@@ -1623,6 +1637,10 @@ function normalizeHistoryRecord(raw) {
     height,
     seed,
     qualityToggle: Boolean(raw.qualityToggle),
+    ucPresetId: normalizeUcPreset(raw.ucPresetId),
+    qualityPresetId: normalizeQualityPreset(raw.qualityPresetId),
+    transparentBackground: raw.transparentBackground === true,
+    varietyBoost: raw.varietyBoost === true,
     llmProvider: asString(raw.llmProvider, 'openai').slice(0, 40),
     llmModel: asString(raw.llmModel, '').slice(0, 200),
     createdAt: createdAtIso,
@@ -1638,7 +1656,8 @@ function normalizeTextKey(value) {
 function normalizeRecordVariant(raw) {
   if (!isPlainObject(raw)) return null;
   const llmTags = asString(raw.llmTags, '').slice(0, 8_000);
-  if (!llmTags.trim()) return null;
+  const characters = normalizeCharacters(raw.characters);
+  if (!llmTags.trim() && characters.length === 0) return null;
   const id = asString(raw.id, '').trim().slice(0, 80) || crypto.randomUUID();
   const source = ['llm', 'manual', 'legacy'].includes(raw.source) ? raw.source : 'llm';
   const createdAt = new Date(asString(raw.createdAt, ''));
@@ -1647,7 +1666,7 @@ function normalizeRecordVariant(raw) {
     id,
     title: cleanRecordTitle(raw.title),
     llmTags,
-    characters: normalizeCharacters(raw.characters),
+    characters,
     negative: asString(raw.negative, '').slice(0, 4_000),
     structured: Boolean(raw.structured),
     source,
@@ -1777,11 +1796,15 @@ function makeRecordVariant({
   createdAt,
 }) {
   const now = createdAt || new Date().toISOString();
+  const normalizedCharacters = normalizeCharacters(characters);
+  const fallbackTags =
+    asString(llmTags, '').trim() ||
+    normalizedCharacters.map((item) => item.name || item.prompt).join(', ');
   return {
     id: crypto.randomUUID(),
-    title: cleanRecordTitle(title) || fallbackRecordTitle('', llmTags),
+    title: cleanRecordTitle(title) || fallbackRecordTitle('', fallbackTags),
     llmTags: asString(llmTags, '').slice(0, 8_000),
-    characters: normalizeCharacters(characters),
+    characters: normalizedCharacters,
     negative: asString(negative, '').slice(0, 4_000),
     structured: Boolean(structured),
     source: ['llm', 'manual', 'legacy'].includes(source) ? source : 'llm',
@@ -1856,7 +1879,7 @@ async function updateRecordVariant(recordId, variantId, payload) {
   }
   if (Object.prototype.hasOwnProperty.call(body, 'llmTags')) {
     const tags = asString(body.llmTags, '').slice(0, 8_000).trim();
-    if (!tags) {
+    if (!tags && (!Array.isArray(variant.characters) || variant.characters.length === 0)) {
       throw new AppError('Tag 提示词不能为空。', 400, 'EMPTY_TAGS');
     }
     variant.llmTags = tags;
@@ -3672,7 +3695,10 @@ async function renderWithNovelAi(novai, plan, onStage = () => {}, { albumId = nu
     characters: [],
     warnings: [],
   };
-  if (!compiled.positive.trim()) {
+  if (
+    !compiled.positive.trim() &&
+    (!Array.isArray(compiled.characters) || compiled.characters.length === 0)
+  ) {
     throw new AppError('最终提示词为空，请检查基础提示词与 LLM 输出。', 400, 'EMPTY_PROMPT');
   }
 
@@ -3705,7 +3731,8 @@ async function renderWithNovelAi(novai, plan, onStage = () => {}, { albumId = nu
         });
       },
       onFrame: (event, info) => {
-        if (event?.event_type !== 'intermediate') return;
+        const eventType = event?.type || event?.eventType || event?.event_type;
+        if (eventType !== 'intermediate') return;
         const now = Date.now();
         if (now - lastFrameAt < 800) return;
         lastFrameAt = now;
@@ -3833,6 +3860,8 @@ function makeHistoryRecord({
     qualityToggle: novai.qualityToggle,
     ucPresetId: novai.ucPresetId,
     qualityPresetId: novai.qualityPresetId,
+    transparentBackground: Boolean(novai.transparentBackground),
+    varietyBoost: Boolean(novai.varietyBoost),
     llmProvider,
     llmModel,
     createdAt,
@@ -3861,7 +3890,11 @@ async function runGeneration(userText, onStage = () => {}, { albumId = null, sig
   const targetAlbumId = resolveTargetAlbumId(albumId);
   let record = findRecordByText(text);
   let variant = record?.variants?.[record.variants.length - 1] || null;
-  let usedExistingVariant = Boolean(record && variant && variant.llmTags);
+  let usedExistingVariant = Boolean(
+    record &&
+      variant &&
+      (variant.llmTags || (Array.isArray(variant.characters) && variant.characters.length > 0)),
+  );
 
   if (!usedExistingVariant) {
     if (!cfg.llm.apiKey) {
@@ -3909,7 +3942,7 @@ async function runGeneration(userText, onStage = () => {}, { albumId = null, sig
     characters: variant.characters || [],
     negative: variant.negative || '',
   });
-  if (!plan.compiled.positive.trim()) {
+  if (!plan.compiled.positive.trim() && plan.compiled.characters.length === 0) {
     throw new AppError('最终提示词为空，请检查基础提示词与 LLM 输出。', 400, 'EMPTY_PROMPT');
   }
 
@@ -3974,10 +4007,15 @@ async function rerollRecordVariant(recordId, onStage = () => {}, { signal } = {}
     progress: 30,
   });
 
-  const generated = await generateTagsWithOpenAi(cfg.llm, record.userText, signal);
+  const generated = await generateTagsWithOpenAi(cfg.llm, record.userText, signal, {
+    maxCharacters: resolveCapabilities(cfg.novelai.model).maxCharacters,
+  });
   const variant = await appendRecordVariant(record, {
     title: generated.title,
     llmTags: generated.tags,
+    characters: generated.characters,
+    negative: generated.negative,
+    structured: generated.structured,
     llmModel: cfg.llm.model,
   });
 
@@ -4014,7 +4052,7 @@ async function renderRecordVariant(
     characters: variant.characters || [],
     negative: variant.negative || '',
   });
-  if (!plan.compiled.positive.trim()) {
+  if (!plan.compiled.positive.trim() && plan.compiled.characters.length === 0) {
     throw new AppError('最终提示词为空，请检查基础提示词与该 Tag 版本。', 400, 'EMPTY_PROMPT');
   }
 
@@ -4076,7 +4114,8 @@ async function rerenderFromHistory(historyId, options = {}, onStage = () => {}, 
   if (!source) {
     throw new AppError('没有找到这条历史记录，可能已被清理。', 404, 'HISTORY_NOT_FOUND');
   }
-  if (!source.prompt) {
+  const sourceHasCharacters = Array.isArray(source.characters) && source.characters.length > 0;
+  if (!source.prompt && !sourceHasCharacters) {
     throw new AppError('这条历史记录没有保存最终 Tag，无法重绘。', 400, 'HISTORY_PROMPT_MISSING');
   }
 
@@ -4101,7 +4140,7 @@ async function rerenderFromHistory(historyId, options = {}, onStage = () => {}, 
   let prompt = source.prompt;
   if (typeof body.prompt === 'string') {
     prompt = body.prompt.trim().slice(0, MAX_RERENDER_PROMPT);
-    if (!prompt) {
+    if (!prompt && !sourceHasCharacters) {
       throw new AppError('重画提示词不能为空。', 400, 'EMPTY_PROMPT');
     }
   }
@@ -4152,6 +4191,22 @@ async function rerenderFromHistory(historyId, options = {}, onStage = () => {}, 
       height: numeric(body.height, source.height),
       qualityToggle:
         typeof body.qualityToggle === 'boolean' ? body.qualityToggle : source.qualityToggle,
+      ucPresetId:
+        body.ucPresetId !== undefined
+          ? body.ucPresetId
+          : source.ucPresetId || cfg.novelai.ucPresetId,
+      qualityPresetId:
+        body.qualityPresetId !== undefined
+          ? body.qualityPresetId
+          : source.qualityPresetId || cfg.novelai.qualityPresetId,
+      transparentBackground:
+        typeof body.transparentBackground === 'boolean'
+          ? body.transparentBackground
+          : Boolean(source.transparentBackground),
+      varietyBoost:
+        typeof body.varietyBoost === 'boolean'
+          ? body.varietyBoost
+          : Boolean(source.varietyBoost),
       negativePrompt,
       seed: seedMode === 'same' ? source.seed : -1,
     },
@@ -4185,6 +4240,7 @@ async function rerenderFromHistory(historyId, options = {}, onStage = () => {}, 
     llmTags: variant.llmTags,
     characters: plan.compiled.characters,
     negativePrompt: plan.compiled.negative,
+    structured: prompt === source.prompt ? Boolean(source.structured) : false,
     novai,
     seed: render.seed,
     llmProvider: source.llmProvider,

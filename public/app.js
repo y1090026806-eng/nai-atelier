@@ -12,12 +12,15 @@
 
   const NAI_MODEL_LABELS = {
     'nai-diffusion-5-full': 'V5 Full',
+    'nai-diffusion-5-full-medium': 'V5 Full Medium',
     'nai-diffusion-5-curated': 'V5 Curated',
     'nai-diffusion-4-5-full': 'V4.5 Full',
     'nai-diffusion-4-5-curated': 'V4.5 Curated',
     'nai-diffusion-4-full': 'V4 Full',
     'nai-diffusion-4-curated-preview': 'V4 Curated',
     'nai-diffusion-3': 'V3',
+    'nai-diffusion-3-full': 'V3 Full',
+    'nai-diffusion-3-curated': 'V3 Curated',
     'nai-diffusion-furry-3': 'Furry V3',
   };
 
@@ -877,7 +880,11 @@
   }
 
   function modelLabel(modelId) {
-    return NAI_MODEL_LABELS[modelId] || asText(modelId, 'NovelAI');
+    return (
+      NAI_MODEL_LABELS[modelId] ||
+      findCapability(modelId)?.label ||
+      asText(modelId, 'NovelAI')
+    );
   }
 
   function samplerLabel(samplerId) {
@@ -1788,6 +1795,14 @@
         ui.naiSampler.disabled = true;
       } else {
         ui.naiSampler.disabled = false;
+      }
+    }
+    if (ui.noiseSchedule) {
+      if (cap?.lockedNoiseSchedule) {
+        ensureSelectOption(ui.noiseSchedule, cap.lockedNoiseSchedule);
+        ui.noiseSchedule.disabled = true;
+      } else {
+        ui.noiseSchedule.disabled = false;
       }
     }
     if (ui.charactersHint) {
@@ -2755,6 +2770,11 @@
       userText: asText(item.userText),
       prompt: asText(item.prompt),
       llmTags: asText(item.llmTags),
+      characters: cloneCharacters(item.characters),
+      structured: Boolean(item.structured),
+      promptWarnings: Array.isArray(item.promptWarnings)
+        ? item.promptWarnings.map((entry) => asText(entry)).filter(Boolean)
+        : [],
       negativePrompt: asText(item.negativePrompt),
       model: asText(item.model, 'nai-diffusion-4-5-full'),
       sampler: asText(item.sampler, 'k_euler_ancestral'),
@@ -2766,6 +2786,10 @@
       height: Number.isFinite(Number(item.height)) ? Number(item.height) : 1216,
       seed: Number.isInteger(Number(item.seed)) ? Number(item.seed) : -1,
       qualityToggle: Boolean(item.qualityToggle),
+      ucPresetId: asText(item.ucPresetId, 'heavy'),
+      qualityPresetId: asText(item.qualityPresetId, 'standard'),
+      transparentBackground: item.transparentBackground === true,
+      varietyBoost: item.varietyBoost === true,
       llmProvider: asText(item.llmProvider, 'openai'),
       llmModel: asText(item.llmModel),
       createdAt: asText(item.createdAt),
@@ -2781,6 +2805,9 @@
         id: variant.id,
         title: asText(variant.title),
         llmTags: asText(variant.llmTags),
+        characters: cloneCharacters(variant.characters),
+        negative: asText(variant.negative),
+        structured: Boolean(variant.structured),
         source: ['llm', 'manual', 'legacy'].includes(variant.source)
           ? variant.source
           : 'llm',
@@ -3319,14 +3346,25 @@
     tags.className = 'variant-tags';
     tags.spellcheck = false;
     tags.value = variant.llmTags;
+    if (Array.isArray(variant.characters) && variant.characters.length > 0) {
+      tags.placeholder = '（全局场景 Tags 可留空；角色提示词已独立保存在此版本中）';
+    }
     tags.setAttribute('aria-label', 'Tag 版本提示词');
     tags.maxLength = 8000;
+
+    let characterMeta = null;
+    if (Array.isArray(variant.characters) && variant.characters.length > 0) {
+      characterMeta = document.createElement('p');
+      characterMeta.className = 'field-help';
+      const names = variant.characters.map((item, idx) => item.name || `角色 ${idx + 1}`).join('、');
+      characterMeta.textContent = `结构化角色（${variant.characters.length}）：${names}`;
+    }
 
     const actions = document.createElement('div');
     actions.className = 'variant-actions';
     const save = document.createElement('button');
     save.type = 'button';
-    save.className = 'mini-btn variant-save';
+    save.className = 'variant-save mini-btn';
     save.textContent = '保存修改';
     const render = document.createElement('button');
     render.type = 'button';
@@ -3344,10 +3382,11 @@
     );
     count.textContent = `${variantImages.length} 张图`;
     actions.append(save, render, count);
-    body.append(tags, actions);
+    if (characterMeta) body.append(tags, characterMeta, actions);
+    else body.append(tags, actions);
 
     save.addEventListener('click', () => {
-      saveVariantChanges(record.id, variant.id, titleInput, tags, save);
+      saveVariantChanges(record.id, variant, titleInput, tags, save);
     });
     render.addEventListener('click', () => {
       enqueueVariantRender(record, variant, render);
@@ -3381,10 +3420,12 @@
     return card;
   }
 
-  async function saveVariantChanges(recordId, variantId, titleInput, tagsArea, button) {
+  async function saveVariantChanges(recordId, variant, titleInput, tagsArea, button) {
+    const variantId = variant.id;
     const title = titleInput.value.trim();
     const llmTags = tagsArea.value.trim();
-    if (!llmTags) {
+    const hasCharacters = Array.isArray(variant.characters) && variant.characters.length > 0;
+    if (!llmTags && !hasCharacters) {
       showToast('Tag 提示词不能为空。', 'warning');
       tagsArea.focus();
       return;
@@ -5880,8 +5921,15 @@
     ui.height.value = String(item.height);
     ui.seed.value = item.seed >= 0 ? String(item.seed) : '-1';
     ui.qualityToggle.checked = item.qualityToggle;
+    if (ui.ucPreset && item.ucPresetId) ensureSelectOption(ui.ucPreset, item.ucPresetId);
+    if (ui.qualityPreset && item.qualityPresetId) {
+      ensureSelectOption(ui.qualityPreset, item.qualityPresetId);
+    }
+    if (ui.transparentBg) ui.transparentBg.checked = Boolean(item.transparentBackground);
+    if (ui.varietyBoost) ui.varietyBoost.checked = Boolean(item.varietyBoost);
     if (item.negativePrompt) ui.negativePrompt.value = item.negativePrompt;
 
+    updateNaiCapabilityUi();
     syncRangeDisplays();
     updateResolutionPreset();
     markDirty();
