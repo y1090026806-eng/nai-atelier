@@ -11,8 +11,8 @@ import {
   toast,
   escapeHtml,
   downloadDataUrl,
-} from './api.js?v=3.0.1-3';
-import { getActiveComic } from './comic-studio.js?v=3.0.1-3';
+} from './api.js?v=3.1.0';
+import { getActiveComic } from './comic-studio.js?v=3.1.0';
 
 const imageCache = new Map(); // url -> HTMLImageElement
 let selectedPanelIdx = 0;

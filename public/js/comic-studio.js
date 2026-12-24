@@ -10,7 +10,7 @@ import {
   toast,
   askConfirm,
   escapeHtml,
-} from './api.js?v=3.0.1-3';
+} from './api.js?v=3.1.0';
 
 const FORMAT_LABELS = {
   webtoon: '手机竖屏彩漫',

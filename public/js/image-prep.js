@@ -2,7 +2,7 @@
    NAI Atelier v3.0 — Browser <canvas> Preprocessing & PNG Metadata Inspector
    ========================================================================== */
 
-import { state, api, emit, toast, getModelCapability } from './api.js?v=3.0.1-3';
+import { state, api, emit, toast, getModelCapability } from './api.js?v=3.1.0';
 
 export function fileToDataUrl(file) {
   return new Promise((resolve, reject) => {

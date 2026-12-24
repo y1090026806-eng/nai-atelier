@@ -2,8 +2,8 @@
    NAI Atelier v3.0 — Application Bootstrap & Top-Level Workspace Router
    ========================================================================== */
 
-import { state, api, on, emit, toast } from './api.js?v=3.0.1-3';
-import { initPngInspectorBindings } from './image-prep.js?v=3.0.1-3';
+import { state, api, on, emit, toast } from './api.js?v=3.1.0';
+import { initPngInspectorBindings } from './image-prep.js?v=3.1.0';
 import {
   initStudio,
   populateStudioCapabilities,
@@ -13,20 +13,20 @@ import {
   syncStudioAssetPickers,
   renderStudioStage,
   refreshJobsOnce,
-} from './studio.js?v=3.0.1-3';
+} from './studio.js?v=3.1.0';
 import {
   initCharactersAndVault,
   renderCharacterLibrary,
   renderReferenceVault,
-} from './characters.js?v=3.0.1-3';
+} from './characters.js?v=3.1.0';
 import {
   initGalleryAndSettings,
   renderGallery,
   syncSettingsFromConfig,
   refreshDiagnosticsPanel,
-} from './gallery.js?v=3.0.1-3';
-import { initComicStudio, renderComicStudio } from './comic-studio.js?v=3.0.1-3';
-import { initComicComposer } from './comic-composer.js?v=3.0.1-3';
+} from './gallery.js?v=3.1.0';
+import { initComicStudio, renderComicStudio } from './comic-studio.js?v=3.1.0';
+import { initComicComposer } from './comic-composer.js?v=3.1.0';
 
 function toRecordArray(value) {
   if (Array.isArray(value)) return value;
@@ -181,7 +181,7 @@ async function bootstrapApp() {
       api('GET', '/api/comics'),
     ]);
 
-    state.version = health.version || '3.0.1';
+    state.version = health.version || '3.1.0';
     const verPill = document.getElementById('app-version-pill');
     if (verPill) verPill.textContent = `v${state.version}`;
 

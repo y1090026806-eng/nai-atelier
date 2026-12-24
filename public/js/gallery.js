@@ -18,7 +18,7 @@ import {
   adjustPromptTagAtIndex,
   resolveItemNaturalMeta,
   copyTextToClipboard,
-} from './api.js?v=3.0.1-3';
+} from './api.js?v=3.1.0';
 
 let activeAlbumFilter = '__all__'; // '__all__' | '__uncat__' | albumId
 let galleryViewMode = 'images'; // 'images' | 'records'
