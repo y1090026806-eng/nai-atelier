@@ -2,8 +2,8 @@
    NAI Atelier v3.0 — Application Bootstrap & Top-Level Workspace Router
    ========================================================================== */
 
-import { state, api, on, emit, toast } from './api.js?v=3.0.1-1';
-import { initPngInspectorBindings } from './image-prep.js?v=3.0.1-1';
+import { state, api, on, emit, toast } from './api.js?v=3.0.1-3';
+import { initPngInspectorBindings } from './image-prep.js?v=3.0.1-3';
 import {
   initStudio,
   populateStudioCapabilities,
@@ -13,20 +13,20 @@ import {
   syncStudioAssetPickers,
   renderStudioStage,
   refreshJobsOnce,
-} from './studio.js?v=3.0.1-1';
+} from './studio.js?v=3.0.1-3';
 import {
   initCharactersAndVault,
   renderCharacterLibrary,
   renderReferenceVault,
-} from './characters.js?v=3.0.1-1';
+} from './characters.js?v=3.0.1-3';
 import {
   initGalleryAndSettings,
   renderGallery,
   syncSettingsFromConfig,
   refreshDiagnosticsPanel,
-} from './gallery.js?v=3.0.1-1';
-import { initComicStudio, renderComicStudio } from './comic-studio.js?v=3.0.1-1';
-import { initComicComposer } from './comic-composer.js?v=3.0.1-1';
+} from './gallery.js?v=3.0.1-3';
+import { initComicStudio, renderComicStudio } from './comic-studio.js?v=3.0.1-3';
+import { initComicComposer } from './comic-composer.js?v=3.0.1-3';
 
 function toRecordArray(value) {
   if (Array.isArray(value)) return value;
@@ -197,6 +197,10 @@ async function bootstrapApp() {
       presets: presetsRes.presets || [],
       activeId: presetsRes.activeId || '',
       structuredOutput: Boolean(presetsRes.structuredOutput),
+      skills: presetsRes.skills || [],
+      activeSkills: Array.isArray(presetsRes.activeSkills)
+        ? presetsRes.activeSkills
+        : cfgRes.config?.llm?.activeSkills || [],
     };
     state.history = histRes.items || [];
     state.albums = albRes.albums || [];

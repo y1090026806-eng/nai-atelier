@@ -65,10 +65,18 @@ async function saveConfig(rawBody) {
   if (!isPlainObject(rawBody)) {
     throw new AppError('配置格式无效，应为 JSON 对象。', 400, 'INVALID_CONFIG');
   }
+  const incomingLlm = isPlainObject(rawBody.llm) ? { ...rawBody.llm } : {};
+  // 手动覆盖 promptBlocks 且未显式指定预设 ID 时，自动解除旧预设绑定，回到自定义状态
+  if (
+    Object.prototype.hasOwnProperty.call(incomingLlm, 'promptBlocks') &&
+    !Object.prototype.hasOwnProperty.call(incomingLlm, 'activePromptPresetId')
+  ) {
+    incomingLlm.activePromptPresetId = '';
+  }
   const candidate = {
     llm: {
       ...activeConfig.llm,
-      ...(isPlainObject(rawBody.llm) ? rawBody.llm : {}),
+      ...incomingLlm,
     },
     novelai: {
       ...activeConfig.novelai,

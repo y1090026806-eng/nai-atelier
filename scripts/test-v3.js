@@ -314,10 +314,66 @@ async function runIntegrationTests() {
               },
             ],
           };
+          if (sysAndUser.includes('她在雨中撑伞回眸')) {
           res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end(
             JSON.stringify({
+              choices: [
+                {
+                  message: {
+                    content: JSON.stringify({
+                      title: '雨夜撑伞回眸',
+                      scene: '1girl, solo, rain, neon lights, wet street',
+                      characters: [
+                        {
+                          name: '少女',
+                          prompt: 'holding transparent umbrella, looking back, gentle smile',
+                          center: { x: 0.42, y: 0.5 },
+                        },
+                      ],
+                      negative: '',
+                    }),
+                  },
+                  finish_reason: 'stop',
+                },
+              ],
+            }),
+          );
+          return;
+        }
+
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(
+            JSON.stringify({
               choices: [{ message: { content: JSON.stringify(comicPlan) }, finish_reason: 'stop' }],
+            }),
+          );
+          return;
+        }
+
+        if (sysAndUser.includes('她在雨中撑伞回眸')) {
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              choices: [
+                {
+                  message: {
+                    content: JSON.stringify({
+                      title: '雨夜撑伞回眸',
+                      scene: '1girl, solo, rain, neon lights, wet street',
+                      characters: [
+                        {
+                          name: '少女',
+                          prompt: 'holding transparent umbrella, looking back, gentle smile',
+                          center: { x: 0.42, y: 0.5 },
+                        },
+                      ],
+                      negative: '',
+                    }),
+                  },
+                  finish_reason: 'stop',
+                },
+              ],
             }),
           );
           return;
@@ -684,10 +740,16 @@ async function runIntegrationTests() {
           tags: 'serafuku, black_pleated_skirt, red_scarf',
           referenceAssetId: outfitRefId,
         },
+        {
+          name: '哥特晚礼服',
+          tags: 'black_gothic_dress, lace_choker',
+          referenceAssetId: '',
+        },
       ],
     });
     const rinChar = savedCharRes.body?.character;
     const winterOutfit = rinChar?.outfits?.[0];
+    const gothicOutfit = rinChar?.outfits?.[1];
     check(
       '双锚点角色档案保存成功（含固定外貌、多套换装及角色/服装双参考绑定）',
       savedCharRes.status === 200 &&
@@ -751,6 +813,65 @@ async function runIntegrationTests() {
       'V5 Full Medium 挂载 Precise Reference 时返回友好 400 错误而不静默吞图',
       medReject.status === 400 && medReject.body?.error?.code === 'NAI_REFERENCE_UNSUPPORTED_MODEL',
       JSON.stringify(medReject.body),
+    );
+
+    // 6.5 验证 Atelier 原生预设 + Prompt Skills + 工坊换装角色代词对齐（修复 Outfit #2 丢失与上下文失明）
+    const layoutCssText = cssTexts[1];
+    check(
+      '前端工坊与 LLM 预设页均内置创作技能芯片与强制重编开关',
+      indexHtml.includes('id="studio-skill-chips"') &&
+        indexHtml.includes('id="settings-skill-chips"') &&
+        indexHtml.includes('id="studio-force-new-variant"'),
+    );
+    check(
+      '首页工坊舞台防重叠约束与可收起队列按钮已就位',
+      layoutCssText.includes('.studio-stage-scroll > *') &&
+        layoutCssText.includes('flex-shrink: 0') &&
+        indexHtml.includes('id="studio-stage-hero"') &&
+        indexHtml.includes('id="btn-toggle-queue"') &&
+        indexHtml.includes('id="btn-expand-queue"') &&
+        !indexHtml.includes('studio-rail-expand-row'),
+    );
+    const applyAtelierAuto = await reqJson('POST', '/api/prompt-presets/apply', {
+      id: 'builtin-atelier-auto',
+    });
+    const genAtelierAligned = await reqJson('POST', '/api/generate', {
+      text: '她在雨中撑伞回眸',
+      skills: ['interaction', 'cinematic'],
+      characters: [
+        {
+          characterId: rinChar.id,
+          outfitId: gothicOutfit.id,
+          prompt: 'white_gloves',
+        },
+      ],
+      overrides: { width: 1216, height: 832 },
+    });
+    const alignedLlmSys =
+      llmCalls.at(-1)?.messages?.find((m) => m.role === 'system')?.content || '';
+    const alignedV5Req = naiV5Calls.at(-1)?.requestJson;
+    const alignedCharCap =
+      alignedV5Req?.parameters?.v4_prompt?.caption?.char_captions?.[0]?.char_caption || '';
+    check(
+      'LLM 收到 <atelier_context>（横幅画布 + 角色第2套换装 + 激活技能），且代词泛称「少女」自动归并回选定换装而不误挂第1套服装参考',
+      applyAtelierAuto.status === 200 &&
+        genAtelierAligned.status === 200 &&
+        alignedLlmSys.includes('<atelier_context>') &&
+        alignedLlmSys.includes('1216×832（横幅宽景画布）') &&
+        alignedLlmSys.includes('角色标准名「白银凛」') &&
+        alignedLlmSys.includes('black_gothic_dress') &&
+        alignedLlmSys.includes('Interaction Skill') &&
+        alignedLlmSys.includes('Cinematic Skill') &&
+        alignedCharCap.includes('silver_hair') &&
+        alignedCharCap.includes('black_gothic_dress') &&
+        alignedCharCap.includes('white_gloves') &&
+        alignedCharCap.includes('holding transparent umbrella') &&
+        !alignedCharCap.includes('serafuku') &&
+        genAtelierAligned.body?.result?.referenceCount === 1,
+      JSON.stringify({
+        refCount: genAtelierAligned.body?.result?.referenceCount,
+        alignedCharCap,
+      }),
     );
 
     // 7. V4.5 草稿生成 -> 灯箱一键原图转 Img2Img 升维至 V5 Full + 从历史作品一键转存参考柜

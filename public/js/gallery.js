@@ -18,7 +18,7 @@ import {
   adjustPromptTagAtIndex,
   resolveItemNaturalMeta,
   copyTextToClipboard,
-} from './api.js?v=3.0.1-1';
+} from './api.js?v=3.0.1-3';
 
 let activeAlbumFilter = '__all__'; // '__all__' | '__uncat__' | albumId
 let galleryViewMode = 'images'; // 'images' | 'records'
@@ -857,6 +857,9 @@ function collectLlmFormPayload() {
     availableModels: [...currentLlmModels],
     availableModelsBaseUrl: document.getElementById('set-llm-baseurl')?.value?.trim() || '',
     structuredOutput: Boolean(document.getElementById('set-structured-output')?.checked),
+    activeSkills: Array.isArray(state.config?.llm?.activeSkills)
+      ? [...state.config.llm.activeSkills]
+      : [...(state.promptPresets.activeSkills || [])],
     promptBlocks: editingBlocks.map((b) => ({ ...b })),
   };
 }
@@ -976,23 +979,61 @@ export function syncSettingsFromConfig() {
 
   const promptPresetSel = document.getElementById('set-prompt-preset-select');
   if (promptPresetSel) {
-    promptPresetSel.innerHTML = state.promptPresets.presets
-      .map(
-        (p) =>
-          `<option value="${escapeHtml(p.id)}">${p.builtin ? '★ [内置] ' : ''}${escapeHtml(p.name)}</option>`,
-      )
-      .join('');
-    const targetId = state.promptPresets.activeId || '';
-    if (targetId && Array.from(promptPresetSel.options).some((o) => o.value === targetId)) {
-      promptPresetSel.value = targetId;
-    }
+    promptPresetSel.innerHTML =
+      `<option value="">（当前自定义提示词块）</option>` +
+      state.promptPresets.presets
+        .map(
+          (p) =>
+            `<option value="${escapeHtml(p.id)}">${p.builtin ? '★ [内置] ' : ''}${escapeHtml(p.name)}</option>`,
+        )
+        .join('');
+    const targetId = state.promptPresets.activeId || cfg.llm.activePromptPresetId || '';
+    promptPresetSel.value = Array.from(promptPresetSel.options).some((o) => o.value === targetId)
+      ? targetId
+      : '';
+    updateSettingsPromptPresetDesc(promptPresetSel.value);
   }
 
   const structEl = document.getElementById('set-structured-output');
   if (structEl) structEl.checked = Boolean(cfg.llm.structuredOutput);
 
+  renderSettingsSkillChips();
   editingBlocks = (cfg.llm.promptBlocks || []).map((b) => ({ ...b }));
   renderPromptBlocksEditor();
+}
+
+function updateSettingsPromptPresetDesc(presetId) {
+  const descEl = document.getElementById('set-prompt-preset-desc');
+  if (!descEl) return;
+  const found = state.promptPresets.presets.find((p) => p.id === presetId);
+  if (found?.description) {
+    descEl.textContent = found.description;
+    descEl.hidden = false;
+  } else {
+    descEl.textContent = '';
+    descEl.hidden = true;
+  }
+}
+
+function renderSettingsSkillChips() {
+  const box = document.getElementById('settings-skill-chips');
+  if (!box) return;
+  const skills = Array.isArray(state.promptPresets.skills) ? state.promptPresets.skills : [];
+  const activeList = Array.isArray(state.config?.llm?.activeSkills)
+    ? state.config.llm.activeSkills
+    : state.promptPresets.activeSkills || [];
+  const activeSet = new Set(activeList);
+  if (!skills.length) {
+    box.innerHTML = `<span class="help-text">暂无可选技能模块。</span>`;
+    return;
+  }
+  box.innerHTML = skills
+    .map((sk) => {
+      const active = activeSet.has(sk.id);
+      const isNsfw = sk.id === 'nsfw_explicit';
+      return `<button type="button" class="skill-chip ${active ? 'is-active' : ''} ${isNsfw ? 'is-nsfw' : ''}" data-settings-toggle-skill="${escapeHtml(sk.id)}" aria-pressed="${active ? 'true' : 'false'}" title="${escapeHtml(sk.description || sk.label)}">${active ? '✓ ' : '+ '}${escapeHtml(sk.label)}</button>`;
+    })
+    .join('');
 }
 
 function renderPromptBlocksEditor() {
@@ -2136,6 +2177,31 @@ export function initGalleryAndSettings() {
   });
 
   // Prompt Presets & Multi-block Editor
+  document.getElementById('set-prompt-preset-select')?.addEventListener('change', (e) => {
+    updateSettingsPromptPresetDesc(e.target.value);
+  });
+
+  document.getElementById('settings-skill-chips')?.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-settings-toggle-skill]');
+    if (!btn) return;
+    const id = btn.dataset.settingsToggleSkill;
+    const current = Array.isArray(state.config?.llm?.activeSkills)
+      ? state.config.llm.activeSkills
+      : state.promptPresets.activeSkills || [];
+    const next = new Set(current);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    const activeSkills = Array.from(next);
+    try {
+      const res = await api('POST', '/api/config', { llm: { activeSkills } });
+      state.config = res.config;
+      state.promptPresets.activeSkills = res.config?.llm?.activeSkills || activeSkills;
+      emit('state:config');
+    } catch (error) {
+      toast(error.message, 'error');
+    }
+  });
+
   document.getElementById('btn-apply-prompt-preset')?.addEventListener('click', async () => {
     const id = document.getElementById('set-prompt-preset-select').value;
     if (!id) return;
@@ -2143,9 +2209,12 @@ export function initGalleryAndSettings() {
       const res = await api('POST', '/api/prompt-presets/apply', { id });
       state.config = res.config;
       state.promptPresets = {
+        ...state.promptPresets,
         presets: res.presets,
         activeId: res.activeId,
         structuredOutput: res.structuredOutput,
+        skills: res.skills || state.promptPresets.skills,
+        activeSkills: res.activeSkills || state.config?.llm?.activeSkills || [],
       };
       emit('state:config');
       toast('已应用提示词预设！', 'success');
@@ -2269,6 +2338,7 @@ export function initGalleryAndSettings() {
         },
       });
       state.config = res.config;
+      state.promptPresets.activeId = res.config?.llm?.activePromptPresetId || '';
       emit('state:config');
       toast('提示词消息块结构已保存！', 'success');
     } catch (error) {

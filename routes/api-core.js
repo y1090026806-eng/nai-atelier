@@ -17,6 +17,7 @@ const {
   parseImportText,
   mergeImportedPresets,
 } = require('../lib/prompts/presets');
+const { listCreativeSkills, normalizeSkillIds } = require('../lib/prompts/skills');
 const { inspectPngGenerationInfo } = require('../lib/png-metadata');
 const { stripDataUrlPrefix } = require('../lib/nai/reference');
 const { MAX_INPUT_CHARS } = require('../lib/store/gallery-store');
@@ -123,6 +124,8 @@ function createCoreRouter({
       presets: listPromptPresets(cfg.llm.promptPresets),
       activeId: cfg.llm.activePromptPresetId || '',
       structuredOutput: cfg.llm.structuredOutput,
+      skills: listCreativeSkills(),
+      activeSkills: cfg.llm.activeSkills || [],
       maxPresets: MAX_PROMPT_PRESETS,
     };
   }
@@ -289,6 +292,7 @@ function createCoreRouter({
       options: {
         skipLlm: source.skipLlm === true,
         forceNewVariant: source.forceNewVariant === true,
+        skills: Array.isArray(source.skills) ? normalizeSkillIds(source.skills) : undefined,
         characters: Array.isArray(source.characters) ? source.characters : undefined,
         references: Array.isArray(source.references) ? source.references : undefined,
         img2img: isPlainObject(source.img2img) ? source.img2img : undefined,

@@ -3354,32 +3354,53 @@ async function run() {
     }),
   );
 
-  /* LWB 内置预设：多段式 system 块 + 发送前合并成一条 system 消息 */
-  const pbPlannerPresetId = pbBuiltinPresets.find((item) => item.id === 'builtin-lwb-planner-v5')?.id;
+  /* Atelier 原生内置预设：五段式 system 块 + 运行时上下文自动合并 + 嵌入式契约防重复 + 技能切换重编剧 */
+  const pbPlannerPresetId = pbBuiltinPresets.find((item) => item.id === 'builtin-atelier-auto')?.id;
   const pbPlannerApplied = pbPlannerPresetId
     ? await request('POST', '/api/prompt-presets/apply', { body: { id: pbPlannerPresetId } })
     : { status: 0, body: {} };
   const pbAfterPlannerApply = await request('GET', '/api/config');
   const appliedBlocks = pbAfterPlannerApply.body?.config?.llm?.promptBlocks || [];
   check(
-    'LWB 预设按开场/材料/指南/规则/契约分成多块',
+    'Atelier 内置预设按定位/分工/语法/构图/契约分成五块且附带技能清单',
     pbPlannerApplied.status === 200 &&
-      appliedBlocks.length >= 5 &&
+      Array.isArray(pbPlannerApplied.body?.skills) &&
+      pbPlannerApplied.body.skills.length >= 4 &&
+      appliedBlocks.length === 5 &&
       appliedBlocks.every((block) => block.role === 'system' && block.position === 'before') &&
-      appliedBlocks.some((block) => block.content.includes('## 场景规则')) &&
+      appliedBlocks.some((block) => block.content.includes('## 构图、光影与物理自洽规则')) &&
       appliedBlocks.some((block) => block.content.includes('## 输出契约')),
-    JSON.stringify(appliedBlocks.map((block) => block.content.slice(0, 12))),
+    JSON.stringify(appliedBlocks.map((block) => block.content.slice(0, 14))),
   );
 
-  await generate('披着雨衣的女孩蹲在便利店门口');
-  const mergedSystem = (mock.llmRequests.at(-1)?.body?.messages || []).filter(
-    (message) => message.role === 'system',
-  );
+  const samePromptSentence = '披着雨衣的女孩蹲在便利店门口';
+  await generate(samePromptSentence);
+  const lastAtelierMessages = mock.llmRequests.at(-1)?.body?.messages || [];
+  const mergedSystem = lastAtelierMessages.filter((message) => message.role === 'system');
+  const atelierUserMsg = lastAtelierMessages.find((message) => message.role === 'user')?.content || '';
   check(
-    '多段 system 块在发送前合并成一条消息',
-    mergedSystem.length === 1 && mergedSystem[0].content.includes('## 输出契约'),
-    JSON.stringify({ count: mergedSystem.length }),
+    '多段 system 块与运行时 <atelier_context> 在发送前合并为单条 system 且不重复追加尾部契约',
+    mergedSystem.length === 1 &&
+      mergedSystem[0].content.includes('## 输出契约') &&
+      mergedSystem[0].content.includes('<atelier_context>') &&
+      atelierUserMsg === samePromptSentence,
+    JSON.stringify({ count: mergedSystem.length, userMsg: atelierUserMsg }),
   );
+
+  const llmCountBeforeSkillToggle = mock.llmRequests.length;
+  await setConfig({ llm: { activeSkills: ['interaction', 'cinematic'] } });
+  await generate(samePromptSentence);
+  const skillSystemMsg = (mock.llmRequests.at(-1)?.body?.messages || []).find(
+    (m) => m.role === 'system',
+  )?.content || '';
+  check(
+    '切换创作技能后相同自然语言自动重新调用 LLM 并注入激活技能块',
+    mock.llmRequests.length === llmCountBeforeSkillToggle + 1 &&
+      skillSystemMsg.includes('Interaction Skill') &&
+      skillSystemMsg.includes('Cinematic Skill'),
+    JSON.stringify({ delta: mock.llmRequests.length - llmCountBeforeSkillToggle }),
+  );
+  await setConfig({ llm: { activeSkills: [] } });
 
   if (pbCustomPreset?.id) {
     await request('POST', '/api/prompt-presets/apply', { body: { id: pbCustomPreset.id } });

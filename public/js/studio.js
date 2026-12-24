@@ -12,8 +12,8 @@ import {
   getModelCapability,
   resolveItemNaturalMeta,
   copyTextToClipboard,
-} from './api.js?v=3.0.1-1';
-import { prepareReferenceImage, prepareImg2ImgCanvas } from './image-prep.js?v=3.0.1-1';
+} from './api.js?v=3.0.1-3';
+import { prepareReferenceImage, prepareImg2ImgCanvas } from './image-prep.js?v=3.0.1-3';
 
 let pollTimer = null;
 let lastRunningIds = new Set();
@@ -94,6 +94,8 @@ export function syncStudioFromConfig() {
 
   syncSizePresetDropdown();
   syncPromptPresetDropdown();
+  renderStudioSkillChips();
+  syncSkipLlmBarState();
   applyModelCapabilityUI();
 }
 
@@ -109,6 +111,7 @@ function syncSizePresetDropdown() {
 
 export function syncPromptPresetDropdown() {
   const sel = document.getElementById('studio-prompt-preset');
+  const descEl = document.getElementById('studio-prompt-preset-desc');
   if (!sel) return;
   sel.innerHTML =
     `<option value="">（当前自定义提示词块）</option>` +
@@ -118,8 +121,50 @@ export function syncPromptPresetDropdown() {
           `<option value="${escapeHtml(p.id)}">${p.builtin ? '★ ' : ''}${escapeHtml(p.name)}</option>`,
       )
       .join('');
-  const targetId = state.promptPresets.activeId || '';
+  const targetId = state.promptPresets.activeId || state.config?.llm?.activePromptPresetId || '';
   sel.value = Array.from(sel.options).some((o) => o.value === targetId) ? targetId : '';
+
+  if (descEl) {
+    const activePreset = state.promptPresets.presets.find((p) => p.id === sel.value);
+    if (activePreset?.description) {
+      descEl.textContent = activePreset.description;
+      descEl.hidden = false;
+    } else {
+      descEl.textContent = '';
+      descEl.hidden = true;
+    }
+  }
+}
+
+function getActiveSkillIds() {
+  if (Array.isArray(state.config?.llm?.activeSkills)) {
+    return state.config.llm.activeSkills;
+  }
+  return Array.isArray(state.promptPresets.activeSkills) ? state.promptPresets.activeSkills : [];
+}
+
+function renderStudioSkillChips() {
+  const box = document.getElementById('studio-skill-chips');
+  if (!box) return;
+  const skills = Array.isArray(state.promptPresets.skills) ? state.promptPresets.skills : [];
+  const activeSet = new Set(getActiveSkillIds());
+  if (!skills.length) {
+    box.innerHTML = `<span class="help-text">默认上下文感知已就绪</span>`;
+    return;
+  }
+  box.innerHTML = skills
+    .map((sk) => {
+      const active = activeSet.has(sk.id);
+      const isNsfw = sk.id === 'nsfw_explicit';
+      return `<button type="button" class="skill-chip ${active ? 'is-active' : ''} ${isNsfw ? 'is-nsfw' : ''}" data-toggle-skill="${escapeHtml(sk.id)}" aria-pressed="${active ? 'true' : 'false'}" title="${escapeHtml(sk.description || sk.label)}">${active ? '✓ ' : '+ '}${escapeHtml(sk.shortLabel || sk.label)}</button>`;
+    })
+    .join('');
+}
+
+function syncSkipLlmBarState() {
+  const skipLlm = Boolean(document.getElementById('studio-skip-llm')?.checked);
+  const skillsBar = document.getElementById('studio-skills-bar');
+  if (skillsBar) skillsBar.hidden = skipLlm;
 }
 
 export function syncAlbumDropdowns() {
@@ -283,7 +328,13 @@ function updateGenerateButtonSubtext() {
   }
 
   if (sub) {
-    const parts = [skipLlm ? '直出 Tags' : 'LLM 编剧', cap.label.replace('NovelAI Diffusion ', '')];
+    const skillCount = skipLlm ? 0 : getActiveSkillIds().length;
+    const llmLabel = skipLlm
+      ? '直出 Tags'
+      : skillCount > 0
+        ? `LLM 编剧 (+${skillCount}技能)`
+        : 'LLM 编剧';
+    const parts = [llmLabel, cap.label.replace('NovelAI Diffusion ', '')];
     if (state.studio.img2img) parts.push('Img2Img');
     if (refCount > 0) parts.push(`+${refCount * 5} Anlas`);
     sub.textContent = parts.join(' · ');
@@ -708,11 +759,15 @@ function renderJobQueuePod() {
   const listEl = document.getElementById('studio-queue-list');
   const badgeEl = document.getElementById('queue-summary-badge');
   const navCount = document.getElementById('nav-count-jobs');
+  const expandQueueBtn = document.getElementById('btn-expand-queue');
 
   const activeCount = state.jobs.filter((j) => j.status === 'running' || j.status === 'queued').length;
   if (navCount) {
     navCount.hidden = activeCount === 0;
     navCount.textContent = String(activeCount);
+  }
+  if (expandQueueBtn) {
+    expandQueueBtn.textContent = activeCount > 0 ? `队列 (${activeCount})` : '队列';
   }
 
   if (badgeEl) {
@@ -742,18 +797,31 @@ function renderJobQueuePod() {
             : job.status === 'error'
               ? 'is-error'
               : '';
+      const dotCls =
+        job.status === 'running'
+          ? 'is-running'
+          : job.status === 'done'
+            ? 'is-done'
+            : job.status === 'interrupted'
+              ? 'is-interrupted'
+              : job.status === 'error'
+                ? 'is-error'
+                : '';
       const canCancel = job.status === 'running' || job.status === 'queued';
       return `
         <div class="queue-row ${cls}">
-          <div class="inline-group" style="justify-content: space-between;">
-            <strong style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(job.label)}</strong>
+          <div class="queue-row-top">
+            <div class="queue-row-title-wrap">
+              <span class="queue-dot ${dotCls}" aria-hidden="true"></span>
+              <strong style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(job.label)}</strong>
+            </div>
             ${
               canCancel
                 ? `<button type="button" class="btn btn-sm btn-danger" data-cancel-job="${escapeHtml(job.id)}">取消</button>`
-                : `<button type="button" class="btn btn-sm btn-ghost" data-dismiss-job="${escapeHtml(job.id)}">✕</button>`
+                : `<button type="button" class="btn btn-sm btn-ghost queue-dismiss-btn" data-dismiss-job="${escapeHtml(job.id)}" aria-label="移除记录">✕</button>`
             }
           </div>
-          <span class="help-text">${escapeHtml(job.message || job.status)}</span>
+          <span class="help-text queue-row-msg">${escapeHtml(job.message || job.status)}</span>
           ${
             job.status === 'running'
               ? `<div class="queue-progress"><span style="width: ${Math.max(6, Math.min(100, job.progress || 10))}%"></span></div>`
@@ -828,11 +896,15 @@ async function submitStudioGeneration() {
 
   try {
     const albumId = document.getElementById('studio-target-album')?.value || null;
+    const forceNewVariant = Boolean(document.getElementById('studio-force-new-variant')?.checked);
+    const activeSkills = getActiveSkillIds();
     await api('POST', '/api/jobs', {
       kind: 'generate',
       text,
       albumId,
       skipLlm,
+      forceNewVariant,
+      skills: !skipLlm && activeSkills.length ? activeSkills : undefined,
       characters: characters.length ? characters : undefined,
       references: references.length ? references : undefined,
       img2img,
@@ -848,7 +920,7 @@ async function submitStudioGeneration() {
 /* Event Wiring ------------------------------------------------------------ */
 
 export function initStudio() {
-  // 左侧参数栏折叠/展开（固定在工坊内部，不引起顶栏跳动）
+  // 左侧参数栏与右侧队列舱折叠/展开
   const syncRailState = (collapsed) => {
     document.getElementById('studio-layout')?.classList.toggle('is-rail-collapsed', collapsed);
     const expandBtn = document.getElementById('btn-expand-rail');
@@ -860,6 +932,14 @@ export function initStudio() {
   });
   document.getElementById('btn-expand-rail')?.addEventListener('click', () => syncRailState(false));
 
+  const syncQueueState = (collapsed) => {
+    document.getElementById('studio-stage-hero')?.classList.toggle('is-queue-collapsed', collapsed);
+    const expandBtn = document.getElementById('btn-expand-queue');
+    if (expandBtn) expandBtn.hidden = !collapsed;
+  };
+  document.getElementById('btn-toggle-queue')?.addEventListener('click', () => syncQueueState(true));
+  document.getElementById('btn-expand-queue')?.addEventListener('click', () => syncQueueState(false));
+
   document.getElementById('studio-nai-model')?.addEventListener('change', applyModelCapabilityUI);
 
   document.getElementById('studio-prompt-preset')?.addEventListener('change', async (e) => {
@@ -869,9 +949,12 @@ export function initStudio() {
       const res = await api('POST', '/api/prompt-presets/apply', { id });
       state.config = res.config;
       state.promptPresets = {
+        ...state.promptPresets,
         presets: res.presets,
         activeId: res.activeId,
         structuredOutput: res.structuredOutput,
+        skills: res.skills || state.promptPresets.skills,
+        activeSkills: res.activeSkills || state.config?.llm?.activeSkills || [],
       };
       document.getElementById('studio-structured-toggle').checked = Boolean(res.structuredOutput);
       emit('state:config');
@@ -1219,6 +1302,24 @@ export function initStudio() {
   });
 
   // Composer & keyboard shortcut
+  document.getElementById('studio-skill-chips')?.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-toggle-skill]');
+    if (!btn) return;
+    const id = btn.dataset.toggleSkill;
+    const next = new Set(getActiveSkillIds());
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    const activeSkills = Array.from(next);
+    try {
+      const res = await api('POST', '/api/config', { llm: { activeSkills } });
+      state.config = res.config;
+      state.promptPresets.activeSkills = res.config?.llm?.activeSkills || activeSkills;
+      emit('state:config');
+    } catch (error) {
+      toast(error.message, 'error');
+    }
+  });
+
   document.getElementById('studio-skip-llm')?.addEventListener('change', (e) => {
     const input = document.getElementById('studio-prompt-input');
     if (input) {
@@ -1226,6 +1327,7 @@ export function initStudio() {
         ? '直接输入 Danbooru 英文 Tags（例如：1girl, silver_hair, rain, neon_lights, cinematic_lighting）… Ctrl + Enter 立即出图'
         : '输入自然语言灵感描述（例如：雨夜霓虹街头，撑透明伞的银发少女回眸，电影级冷暖对比光）… 按 Ctrl + Enter 立即生成';
     }
+    syncSkipLlmBarState();
     updateGenerateButtonSubtext();
   });
   document.getElementById('studio-auto-bind-ref')?.addEventListener('change', updateGenerateButtonSubtext);

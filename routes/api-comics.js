@@ -33,11 +33,20 @@ function createComicsRouter({ comicsStore, galleryStore, jobQueue, engine }) {
     asyncRoute(async (req, res) => {
       const body = isPlainObject(req.body) ? req.body : {};
       const format = asString(body.format, 'webtoon');
+      const existing = body.comicId ? comicsStore.find(asString(body.comicId)) : null;
+      const effectiveStyleTags =
+        typeof body.styleTags === 'string' ? body.styleTags : existing?.styleTags || '';
+      const effectiveStyleRefId =
+        body.styleReferenceAssetId !== undefined
+          ? asString(body.styleReferenceAssetId)
+          : existing?.styleReferenceAssetId || '';
       const planned = await engine.planComicPanels({
         synopsis: body.synopsis,
         format,
         panelCount: body.panelCount,
         sceneAnchor: body.sceneAnchor,
+        styleTags: effectiveStyleTags,
+        styleReferenceAssetId: effectiveStyleRefId,
         castCharacterIds: body.castCharacterIds,
       });
 
@@ -46,7 +55,6 @@ function createComicsRouter({ comicsStore, galleryStore, jobQueue, engine }) {
         return;
       }
 
-      const existing = body.comicId ? comicsStore.find(asString(body.comicId)) : null;
       const saved = await comicsStore.save({
         ...(existing || {}),
         id: existing ? existing.id : undefined,

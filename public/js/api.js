@@ -17,6 +17,8 @@ export const state = {
     presets: [],
     activeId: '',
     structuredOutput: false,
+    skills: [],
+    activeSkills: [],
   },
   history: [],
   albums: [],

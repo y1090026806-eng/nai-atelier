@@ -41,7 +41,21 @@ const {
   listPromptPresets,
   normalizeUserPresets,
 } = require(path.join(ROOT, 'lib/prompts/presets.js'));
-const { promptTags, tagDedupeKey, dedupeTags } = require(path.join(ROOT, 'lib/prompts/tags.js'));
+const {
+  promptTags,
+  tagDedupeKey,
+  dedupeTags,
+  splitWeight,
+} = require(path.join(ROOT, 'lib/prompts/tags.js'));
+const {
+  listCreativeSkills,
+  normalizeSkillIds,
+  buildCreativeSkillsBlock,
+  describeCanvasAspect,
+  buildRuntimeContextBlock,
+  hasEmbeddedOutputContract,
+} = require(path.join(ROOT, 'lib/prompts/skills.js'));
+const { buildComicPlannerMessages } = require(path.join(ROOT, 'lib/prompts/comic-planner.js'));
 const { classifyHttpStatus, retryDecision, NaiError } = require(path.join(ROOT, 'lib/nai/errors.js'));
 
 let passed = 0;
@@ -441,10 +455,132 @@ check('列表把内置放前面并带 builtin 标记', () => {
 /* Tag 口径与错误分类                                                   */
 /* ------------------------------------------------------------------ */
 
-check('Tag 去重保留首个写法并忽略权重差异', () => {
-  assert.deepEqual(dedupeTags(['1girl', '1girl', '(1girl:1.2)']), ['1girl']);
+check('Tag 去重保留首个写法并忽略权重差异（含 V5 n::tag:: 与花括号）', () => {
+  assert.deepEqual(dedupeTags(['1girl', '1girl', '(1girl:1.2)', '{1girl}', '1.3::1girl::']), ['1girl']);
   assert.equal(tagDedupeKey('(Rain:1.3)'), 'rain');
+  assert.equal(tagDedupeKey('1.25::Silver Hair::'), 'silver hair');
+  assert.equal(tagDedupeKey('{{cinematic lighting}}'), 'cinematic lighting');
   assert.deepEqual(promptTags('a, b,,c'), ['a', 'b', 'c']);
+});
+
+check('Tag 切分保护 V5 多词权重块 n::a, b:: 且负权重不被正向吞噬', () => {
+  assert.deepEqual(
+    promptTags('1girl, 1.5::glowing sword, blue flames::, {red dress, white ribbon}, night'),
+    ['1girl', '1.5::glowing sword, blue flames::', '{red dress, white ribbon}', 'night'],
+  );
+  assert.deepEqual(dedupeTags(['glasses', '-1::glasses::', '-1::glasses::']), [
+    'glasses',
+    '-1::glasses::',
+  ]);
+  assert.deepEqual(splitWeight('1.35::silver hair::'), {
+    tag: 'silver hair',
+    weight: 1.35,
+    weighted: true,
+  });
+  assert.deepEqual(splitWeight('-0.8::hat::'), {
+    tag: 'hat',
+    weight: -0.8,
+    weighted: true,
+  });
+});
+
+check('mergeCharacters 支持角色库 aliases 别名匹配', () => {
+  const { characters, warnings } = mergeCharacters({
+    configCharacters: [
+      {
+        name: '爱丽丝',
+        aliases: ['Alice', '爱丽丝·玛格特罗伊德'],
+        prompt: '1girl, blonde hair',
+        uc: 'hat',
+        center: { x: 0.35, y: 0.5 },
+      },
+    ],
+    llmCharacters: [{ name: 'Alice', prompt: '1girl, blonde hair, holding book' }],
+    maxCharacters: 6,
+  });
+  assert.equal(warnings.length, 0);
+  assert.equal(characters.length, 1);
+  assert.equal(characters[0].uc, 'hat');
+  assert.deepEqual(characters[0].center, { x: 0.35, y: 0.5 });
+});
+
+check('确定性 JSON 自愈：兼容字符串内裸换行与末尾多余逗号', () => {
+  const dirty = '```json\n{"title":"雨夜",\n"scene":"1girl, rain,\ncity lights",\n"characters":[{"name":"梅","prompt":"1girl, silver hair",},],\n}\n```';
+  const parsed = parseStructuredOutput(dirty);
+  assert.ok(parsed);
+  assert.equal(parsed.title, '雨夜');
+  assert.match(parsed.scene, /city lights/);
+  assert.equal(parsed.characters.length, 1);
+});
+
+check('Atelier 原生内置预设剥离 RP 污染并包含自适应与分模预设', () => {
+  const builtins = getBuiltinPresets();
+  assert.ok(builtins.some((p) => p.id === 'builtin-atelier-auto'));
+  assert.ok(builtins.some((p) => p.id === 'builtin-atelier-v5-illust'));
+  assert.ok(builtins.some((p) => p.id === 'builtin-atelier-v45-structured'));
+  assert.ok(builtins.some((p) => p.id === 'builtin-atelier-chara-sheet'));
+  const allText = builtins.map((p) => p.blocks.map((b) => b.content).join('\n')).join('\n');
+  assert.ok(!allText.includes('媚宅指导'), '内置预设不应再全局常驻 RP 媚宅指导');
+  assert.ok(!allText.includes('动物行为'), '内置预设不应再保留 RP 动物行为观测腔调');
+  assert.ok(allText.includes('source#'), '内置预设应包含官方 source#/target# 互动语法');
+});
+
+check('模块化 Prompt Skills 与运行时上下文组装准确', () => {
+  const skills = listCreativeSkills();
+  assert.equal(skills.length, 4);
+  assert.deepEqual(normalizeSkillIds(['interaction', 'invalid', 'interaction', 'cinematic']), [
+    'interaction',
+    'cinematic',
+  ]);
+  const skillText = buildCreativeSkillsBlock(['interaction']);
+  assert.match(skillText, /source#/);
+  assert.ok(!skillText.includes('NSFW Explicit Skill'), '未选 NSFW 技能时不注入成人词表');
+
+  assert.equal(describeCanvasAspect(832, 1216).kind, 'portrait');
+  assert.equal(describeCanvasAspect(1216, 832).kind, 'landscape');
+  assert.equal(describeCanvasAspect(704, 1472).kind, 'tall-strip');
+  assert.equal(describeCanvasAspect(1472, 704).kind, 'ultrawide');
+
+  const ctx = buildRuntimeContextBlock({
+    capabilities: resolveCapabilities('nai-diffusion-5-full'),
+    novai: { width: 1216, height: 832, artistPrompt: 'artist:ask', transparentBackground: true },
+    studioCharacters: [
+      {
+        name: '爱丽丝',
+        aliases: ['Alice'],
+        lockedBasePrompt: '1girl, silver hair, gothic dress',
+        hasOutfitReference: true,
+        center: { x: 0.35, y: 0.5 },
+      },
+    ],
+    references: [{ mode: 'style', enabled: true }],
+  });
+  assert.match(ctx, /V5 混合语法/);
+  assert.match(ctx, /1216×832（横幅宽景画布）/);
+  assert.match(ctx, /固定画师串/);
+  assert.match(ctx, /透明背景抠图/);
+  assert.match(ctx, /Style Reference/);
+  assert.match(ctx, /角色标准名「爱丽丝」（别名：Alice）/);
+  assert.match(ctx, /已绑定服装精确参考图/);
+
+  const autoPreset = getBuiltinPresets().find((p) => p.id === 'builtin-atelier-auto');
+  assert.equal(hasEmbeddedOutputContract(autoPreset.blocks, true), true);
+  assert.equal(hasEmbeddedOutputContract([{ enabled: true, content: '只输出 JSON。' }], true), false);
+});
+
+check('漫画分镜编剧感知 V4.5 / V5 模型语法与全局画风避让', () => {
+  const v45Msgs = buildComicPlannerMessages({
+    synopsis: '天台递便当',
+    format: '4koma',
+    styleTags: 'clean lineart, cel shading',
+    hasStyleReference: true,
+    capabilities: resolveCapabilities('nai-diffusion-4-5-full'),
+    castCharacters: [{ id: 'c1', name: '凛', aliases: ['Rin'], gender: '1girl', appearance: 'red hair' }],
+  });
+  assert.match(v45Msgs[0].content, /V4\.5 精炼 Tag 语法/);
+  assert.match(v45Msgs[0].content, /source#动作/);
+  assert.match(v45Msgs[0].content, /clean lineart, cel shading/);
+  assert.match(v45Msgs[0].content, /别名：Rin/);
 });
 
 check('HTTP 状态码分类覆盖 400/401/402/429/5xx', () => {
