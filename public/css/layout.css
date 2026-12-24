@@ -1,5 +1,5 @@
 /* ==========================================================================
-   NAI Atelier v3.0 — Workspace Shell & Responsive Layout
+   NAI Atelier v3.2.0 — Workspace Shell & Responsive Layout
    ========================================================================== */
 
 .app-root {
@@ -24,6 +24,18 @@
   border-bottom: 1px solid var(--border-subtle);
   flex-shrink: 0;
   z-index: 30;
+  position: relative;
+}
+
+.app-header::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent 0%, var(--accent-primary-border) 28%, var(--accent-primary-border) 72%, transparent 100%);
+  pointer-events: none;
 }
 
 .brand-lockup {
@@ -44,6 +56,7 @@
   place-items: center;
   color: var(--accent-primary);
   flex-shrink: 0;
+  box-shadow: var(--card-highlight), 0 0 18px -4px var(--accent-primary-shadow);
 }
 
 .brand-glyph svg {
@@ -109,7 +122,7 @@
   color: var(--text-sub);
   font-size: 12.8px;
   font-weight: 500;
-  transition: all 0.16s ease;
+  transition: color var(--dur-fast) ease, background-color var(--dur-fast) ease, box-shadow var(--dur-base) var(--ease-out);
   white-space: nowrap;
 }
 
@@ -122,7 +135,12 @@
   color: var(--text-on-primary);
   background: var(--grad-primary);
   font-weight: 600;
-  box-shadow: 0 4px 14px var(--accent-primary-shadow);
+  box-shadow: var(--inset-sheen), 0 4px 14px var(--accent-primary-shadow);
+}
+
+.nav-tab.is-active .tab-count {
+  background: var(--bg-tab-count);
+  color: inherit;
 }
 
 .nav-tab .tab-count {
@@ -130,7 +148,9 @@
   font-size: 10.5px;
   padding: 0 6px;
   border-radius: var(--radius-pill);
-  background: var(--bg-tab-count);
+  background: var(--bg-chip-btn);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .header-actions {
@@ -181,6 +201,7 @@
   color: var(--text-on-primary);
   background: var(--grad-primary);
   font-weight: 600;
+  box-shadow: var(--inset-sheen);
 }
 
 /* Main Workspace Body ----------------------------------------------------- */
@@ -196,6 +217,18 @@
   width: 100%;
   overflow: hidden;
   display: flex;
+  animation: view-enter var(--dur-base) var(--ease-out);
+}
+
+@keyframes view-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 /* Studio Layout (Left Params + Center Stage & Composer) ------------------- */
@@ -205,6 +238,7 @@
   height: 100%;
   width: 100%;
   overflow: hidden;
+  transition: grid-template-columns var(--dur-base) var(--ease-out);
 }
 
 .studio-layout.is-rail-collapsed {
@@ -257,11 +291,14 @@
 
 .studio-composer-wrap {
   flex-shrink: 0;
-  padding: 8px 18px 12px;
+  padding: 10px 18px 14px;
   background: var(--bg-header);
   backdrop-filter: var(--blur-glass);
   -webkit-backdrop-filter: var(--blur-glass);
   border-top: 1px solid var(--border-subtle);
+  box-shadow: 0 -14px 28px -22px var(--stage-vignette);
+  position: relative;
+  z-index: 2;
 }
 
 /* Characters & Reference Vault Layout ------------------------------------- */
@@ -358,6 +395,31 @@
 @media (max-width: 1480px) {
   .brand-tag {
     display: none;
+  }
+}
+
+@media (max-width: 1260px) {
+  .brand-text {
+    display: none;
+  }
+  .nav-tab {
+    padding: 6px 10px;
+  }
+}
+
+@media (max-width: 1120px) {
+  .version-pill {
+    display: none;
+  }
+  .app-header {
+    gap: 10px;
+    padding: 0 12px;
+  }
+  .header-actions .btn {
+    padding: 0 8px;
+  }
+  .theme-switch-btn {
+    padding: 0 6px;
   }
 }
 

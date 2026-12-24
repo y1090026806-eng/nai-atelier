@@ -1,6 +1,6 @@
 {
   "name": "nai-atelier",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "private": true,
   "description": "Local-first LLM tag & manga storyboard planner + NovelAI V5 image workbench",
   "main": "server.js",

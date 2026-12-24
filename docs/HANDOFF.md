@@ -16,6 +16,7 @@
 > 最近维护：2026-12-24 — 版本 **3.0.0（全新模块化架构重塑）**：先修复 2.0 历史/重 Roll/中间帧回调 4 项缺陷并归档 `backup/v2.0-dsh`（`b4d840a`），随后在不破坏既有 `data/config.json`、`outputs/` 与 `SNAPSHOT_VERSION = 1` 局域网同步的前提下彻底模块化前后端（`server.js` 精简为 ~240 行组装层，拆出 `lib/nai/reference.js`、`lib/png-metadata.js`、`lib/engine.js`、`lib/store/*`、`routes/api-*.js`、`public/css/*.css`、`public/js/*.js`）；新增 **V5 / V4.5 Precise Reference 精确参考**（含 V5 `outfit` 服装参考、V5 Multipart 前置二进制图片分片与 HMAC `cache_secret_key`、浏览器 97 桶裁切与 V4.5 信箱补边）、**Image2Image 图生图**与灯箱一键「V4.5 草稿转 V5 精修」、**外部 PNG 拖放元数据解析器**、**双锚点角色设定库与参考图资产柜**（`data/characters.json` + `data/references/`）、**AI 分镜编剧与三合一漫画气泡排版室**（`data/comics.json`，支持手机竖屏条漫 / 四格小剧场 / 黑白日漫分格页 + `<canvas>` 拼版与中日传统竖排气泡嵌字）、**持久化任务队列**（`data/jobs.json`）以及画廊原图打包 ZIP（`/api/history/archive`）。全套自动化测试扩至 **428/428 全绿**（新增 `scripts/test-v3.js` 27 项）。
 > 最近维护：2026-12-24 — 版本 **3.0.1**：灯箱图片无级缩放/拖拽平移/长条漫铺宽置顶阅读与「全宽」模式；独立「用户输入（自然语言）」专栏（灯箱 / 画廊卡片 / 创作记录 / 工坊舞台，一键复制与回填）；羊皮纸（日）/ 烟熏黑胡桃（夜）/ 经典 Catppuccin 原版三主题切换（首屏零闪烁）；修复 `/api/nai/capabilities` 返回对象型 `qualityPresets` / `ucPresets` 引发的启动中断；将「LLM 预设」与「NAI 预设」拆分为独立 Bento 工作台（无干扰独立模型选择面板、画师串与质量词同屏管理、稳定 `preset.id` 覆盖保存与重命名）。`npm test` 扩至 **432/432 全绿**（`test:v3` **31/31**）。
 > 最近维护：2026-12-25 — 版本 **3.1.0**：完成 V5/V4.5 Atelier 原生视觉导演预设、`<atelier_context>` 运行时感知、按需创作技能芯片栏与强制重编开关；修复首页滚动 Flex 容器压缩导致的舞台与自然语言栏重叠遮挡，重整为等高舞台、可收起队列舱、单行横向自然语言字幕条与单行紧凑底部输入舱。`npm test` 扩至 **442/442 全绿**（`test:v3` **34/34**）。
+> 最近维护：2026-12-25 — 版本 **3.2.0**：开启 3.2 UI 视觉美化系列，确立「暗房画廊 · Darkroom Gallery」视觉基调（纯 CSS 精修，零业务逻辑改动）：统一三套主题动效/暗角/卡纸/控件变量，自绘下拉箭头/复选框/滑块，修复 1100px 窄屏顶栏溢出，增强舞台装裱、面板标题竖条、空状态徽记、弹窗/提示条/任务脉冲动效与 `prefers-reduced-motion` 支持。`npm test` 保持 **442/442 全绿**。
 > 用途：在新对话中继续开发、维护或排查 NAI Atelier 时，先阅读本文件。
 > 注意：本项目在本地 `data/config.json` 中保存用户私密 API Key（该文件已被 `.gitignore` 忽略，不会进入仓库），并包含本地图片。不要读取、打印、复制或提交 `data/config.json` 的真实 Key；不要删除 `outputs/` 里的用户作品（现在也包括回收站 `outputs/.trash/` 与 `data/trash.json`）。
 
@@ -39,9 +40,9 @@
 | 桌面快捷方式 | `%USERPROFILE%\Desktop\NAI Atelier.lnk` |
 | 一键启动脚本 | `D:\NAI-Atelier\start-nai-atelier.bat` |
 | 快捷方式图标 | `D:\NAI-Atelier\nai-atelier.ico` |
-| 当前版本 | **3.1.0**（在 3.0.1 基础上完成 V5/V4.5 Atelier 原生视觉导演预设、创作技能芯片栏与首页工坊防重叠布局精修） |
-| 当前服务状态 | 按需双击桌面快捷方式或运行 `npm start` 启动；启动后 `/api/health` 返回 `version:"3.1.0"`。 |
-| 代码仓库 | **公开** GitHub：<https://github.com/y1090026806-eng/nai-atelier>（分支 `main`，最新标签 `v3.1.0`）；本地 `D:\NAI-Atelier` 已是 git 仓库，remote `origin` 指向它。 |
+| 当前版本 | **3.2.0**（UI 视觉美化系列开篇：「暗房画廊 · Darkroom Gallery」基调，纯 CSS 精修，零业务逻辑改动） |
+| 当前服务状态 | 按需双击桌面快捷方式或运行 `npm start` 启动；启动后 `/api/health` 返回 `version:"3.2.0"`。 |
+| 代码仓库 | **公开** GitHub：<https://github.com/y1090026806-eng/nai-atelier>（分支 `main`，最新标签 `v3.2.0`）；本地 `D:\NAI-Atelier` 已是 git 仓库，remote `origin` 指向它。 |
 | 历史作品 | 数量以实际 `outputs/` 为准，全部是用户自己生成的，不要误删；`outputs/albums/` 与 `outputs/.trash/` 也属于用户数据；图片旁 `.json` sidecar 同样是用户数据；1.8.0 起 `data/records.json` 保存创作记录与 Tag 版本 |
 | 用户已有数据 | 用户已有 LLM 预设、画册与作品（以实际 `data/` 与 `outputs/` 为准，不要清空 `presets`、`albums` 或用户作品）；旧作品已在首次 1.8.0 启动时迁移为独立记录（原始输入为空）；旧作品可在画廊点「元数据」补写 PNG 内嵌与 sidecar |
 

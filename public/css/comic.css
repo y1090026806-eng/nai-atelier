@@ -1,5 +1,5 @@
 /* ==========================================================================
-   NAI Atelier v3.0 — Storyboard & 3-in-1 Manga / Webtoon Composer Styles
+   NAI Atelier v3.2.0 — Storyboard & 3-in-1 Manga / Webtoon Composer Styles
    ========================================================================== */
 
 .comic-layout {
@@ -30,16 +30,18 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
-  transition: all 0.14s ease;
+  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, transform var(--dur-base) var(--ease-out);
 }
 
 .comic-project-item:hover {
   border-color: var(--border-strong);
+  transform: translateX(2px);
 }
 
 .comic-project-item.is-active {
   border-color: var(--accent-primary);
   background: var(--accent-primary-soft);
+  box-shadow: inset 3px 0 0 var(--accent-primary);
 }
 
 .comic-main {
@@ -59,6 +61,8 @@
   padding: 10px 18px;
   border-bottom: 1px solid var(--border-subtle);
   background: var(--bg-header);
+  backdrop-filter: var(--blur-glass);
+  -webkit-backdrop-filter: var(--blur-glass);
 }
 
 .comic-body {
@@ -85,7 +89,7 @@
 }
 
 .format-card {
-  padding: 9px 11px;
+  padding: 10px 12px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-subtle);
   background: var(--bg-input);
@@ -93,11 +97,18 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
+  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, transform var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out);
+}
+
+.format-card:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
 }
 
 .format-card.is-active {
   border-color: var(--accent-primary);
   background: var(--accent-primary-soft);
+  box-shadow: 0 6px 18px -10px var(--accent-primary-shadow);
 }
 
 .format-card strong {
@@ -124,6 +135,12 @@
   background: var(--bg-input);
   font-size: 12px;
   color: var(--text-sub);
+  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.cast-chip:hover {
+  border-color: var(--border-strong);
+  color: var(--text-main);
 }
 
 .cast-chip.is-selected {
@@ -147,6 +164,12 @@
   border-radius: var(--radius-md);
   background: var(--bg-surface0);
   border: 1px solid var(--border-subtle);
+  box-shadow: var(--card-highlight);
+  transition: border-color var(--dur-fast) ease;
+}
+
+.sb-panel-card:hover {
+  border-color: var(--border-strong);
 }
 
 @media (max-width: 860px) {
@@ -173,8 +196,11 @@
   width: 100%;
   aspect-ratio: 3 / 4;
   border-radius: var(--radius-sm);
-  background: var(--bg-stage);
+  background:
+    radial-gradient(var(--coord-grid-line) 1px, transparent 1px) 0 0 / 14px 14px,
+    var(--bg-stage);
   border: 1px solid var(--border-subtle);
+  box-shadow: inset 0 0 40px var(--stage-vignette);
   overflow: hidden;
   display: grid;
   place-items: center;
@@ -247,8 +273,11 @@
 
 .composer-canvas-stage {
   border-radius: var(--radius-lg);
-  background: var(--bg-stage);
+  background:
+    radial-gradient(var(--coord-grid-line) 1px, transparent 1px) 0 0 / 18px 18px,
+    var(--bg-stage);
   border: 1px solid var(--border-subtle);
+  box-shadow: inset 0 0 90px var(--stage-vignette);
   padding: 18px;
   display: flex;
   flex-direction: column;

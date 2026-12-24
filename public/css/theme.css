@@ -1,5 +1,8 @@
 /* ==========================================================================
-   NAI Atelier v3.0 — Theme & Design Tokens
+   NAI Atelier v3.2.0 — Theme & Design Tokens
+   Visual tone: 暗房画廊 · Darkroom Gallery
+     作品是唯一的光源，界面只是画框：低对比的界面外壳、清晰的三层高度
+     （地面 / 纸面 / 浮层玻璃）、统一的控件几何与克制的动效。
    Day: Soft Parchment (羊皮纸)
    Night: Smoked Black Walnut (烟熏黑胡桃)
    Backup: Classic Catppuccin Mocha (原版星夜紫)
@@ -13,6 +16,13 @@
   --radius-pill: 999px;
 
   --blur-glass: blur(18px) saturate(135%);
+
+  --control-h: 32px;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 140ms;
+  --dur-base: 220ms;
+  --inset-sheen: inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  --sheen-sweep: rgba(255, 255, 255, 0.26);
 
   --font-sans: "Inter", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
   --font-serif: "Source Han Serif SC", "Noto Serif SC", "Songti SC", "STSong", Georgia, serif;
@@ -96,6 +106,11 @@
   --shadow-card: 0 10px 30px rgba(5, 4, 3, 0.44);
   --shadow-float: 0 18px 48px rgba(4, 3, 2, 0.66);
   --shadow-artwork: 0 12px 32px rgba(0, 0, 0, 0.56);
+  --shadow-raise: 0 16px 36px -12px rgba(0, 0, 0, 0.66);
+  --stage-vignette: rgba(0, 0, 0, 0.42);
+  --bg-mat: rgba(255, 244, 230, 0.035);
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23b5aca2' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E");
+  --checkmark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23181310' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.6 6.3 5 8.6 9.4 3.6'/%3E%3C/svg%3E");
 }
 
 /* Day Theme — Soft Parchment (柔和羊皮纸) */
@@ -173,6 +188,11 @@
   --shadow-card: 0 8px 24px rgba(82, 58, 34, 0.09);
   --shadow-float: 0 18px 44px rgba(68, 48, 28, 0.20);
   --shadow-artwork: 0 10px 28px rgba(68, 48, 28, 0.22);
+  --shadow-raise: 0 16px 32px -14px rgba(82, 58, 34, 0.32);
+  --stage-vignette: rgba(92, 70, 48, 0.12);
+  --bg-mat: rgba(255, 252, 245, 0.62);
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%235c4a3b' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E");
+  --checkmark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23fdf9f2' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.6 6.3 5 8.6 9.4 3.6'/%3E%3C/svg%3E");
 }
 
 /* Backup Theme — Classic Catppuccin Mocha (原版星夜紫) */
@@ -250,6 +270,11 @@
   --shadow-card: 0 10px 30px rgba(4, 5, 12, 0.42);
   --shadow-float: 0 18px 48px rgba(3, 4, 10, 0.64);
   --shadow-artwork: 0 12px 32px rgba(0, 0, 0, 0.55);
+  --shadow-raise: 0 16px 36px -12px rgba(2, 3, 10, 0.7);
+  --stage-vignette: rgba(0, 0, 6, 0.44);
+  --bg-mat: rgba(205, 214, 244, 0.035);
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23a6adc8' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E");
+  --checkmark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%2311111b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.6 6.3 5 8.6 9.4 3.6'/%3E%3C/svg%3E");
 }
 
 *,
@@ -331,6 +356,7 @@ textarea {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   padding: 7px 10px;
+  line-height: 1.45;
   color: var(--text-main);
   transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
 }
@@ -338,6 +364,137 @@ textarea {
 select option {
   background-color: var(--bg-mantle);
   color: var(--text-main);
+}
+
+/* Custom select chevron (keeps native popup & behaviour) */
+select {
+  -webkit-appearance: none;
+  appearance: none;
+  background-image: var(--chevron);
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+  background-size: 12px 12px;
+  padding-right: 28px !important;
+  cursor: pointer;
+}
+
+input[type="text"]:hover:not(:focus):not(:disabled),
+input[type="password"]:hover:not(:focus):not(:disabled),
+input[type="url"]:hover:not(:focus):not(:disabled),
+input[type="number"]:hover:not(:focus):not(:disabled),
+input[type="search"]:hover:not(:focus):not(:disabled),
+select:hover:not(:focus):not(:disabled),
+textarea:hover:not(:focus):not(:disabled):not([readonly]) {
+  border-color: var(--border-strong);
+}
+
+input[type="number"] {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--text-muted);
+  opacity: 0.72;
+}
+
+/* Custom checkbox */
+input[type="checkbox"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  flex-shrink: 0;
+  border-radius: 4px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-input) center / 11px 11px no-repeat;
+  vertical-align: middle;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+}
+
+input[type="checkbox"]:hover:not(:disabled) {
+  border-color: var(--border-focus);
+}
+
+input[type="checkbox"]:checked {
+  background-color: var(--accent-primary);
+  background-image: var(--checkmark);
+  border-color: var(--accent-primary);
+}
+
+input[type="checkbox"]:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--ring-focus);
+}
+
+/* Custom range slider */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 18px;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-progress-track);
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--accent-primary);
+  border: 2px solid var(--bg-base);
+  box-shadow: 0 0 0 1px var(--accent-primary-border), 0 2px 6px var(--accent-primary-shadow);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+input[type="range"]:hover::-webkit-slider-thumb,
+input[type="range"]:active::-webkit-slider-thumb {
+  transform: scale(1.15);
+}
+
+input[type="range"]::-moz-range-track {
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-progress-track);
+}
+
+input[type="range"]::-moz-range-progress {
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-primary);
+}
+
+input[type="range"]::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--accent-primary);
+  border: 2px solid var(--bg-base);
+}
+
+input[type="range"]:focus {
+  box-shadow: none;
+}
+
+input[type="range"]:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px var(--ring-focus);
+}
+
+input[type="color"] {
+  cursor: pointer;
+  padding: 3px;
 }
 
 textarea {
@@ -351,7 +508,31 @@ select:focus,
 textarea:focus {
   outline: none;
   border-color: var(--border-focus);
-  box-shadow: 0 0 0 2px var(--ring-focus);
+  box-shadow: 0 0 0 3px var(--ring-focus);
+}
+
+/* Keyboard focus ring for every clickable control */
+button:focus-visible,
+a:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--accent-primary-border);
+  color: var(--text-main);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 code {
