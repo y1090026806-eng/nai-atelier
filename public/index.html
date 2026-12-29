@@ -232,6 +232,7 @@
               <button type="button" class="btn btn-sm" id="btn-save-studio-defaults">保存当前参数为默认配置</button>
             </div>
           </aside>
+          <div class="studio-rail-backdrop" id="studio-rail-backdrop" hidden></div>
 
           <!-- 中央舞台、附加条件台与底部输入舱 -->
           <div class="studio-center">
@@ -1353,7 +1354,7 @@
         <h3 class="panel-title">PNG 生成参数解析器（支持官方 NAI / A1111 / NAI Atelier）</h3>
         <button type="button" class="btn btn-sm btn-ghost" data-close-dialog="png-inspect-modal">✕</button>
       </div>
-      <div class="ref-card" style="grid-template-columns: 120px minmax(0, 1fr);">
+      <div class="ref-card png-inspect-grid">
         <img id="png-inspect-preview" alt="解析图片预览" style="width: 120px; height: 160px;" />
         <div style="display: flex; flex-direction: column; gap: 6px;">
           <div class="inline-group" id="png-inspect-badges" style="flex-wrap: wrap;"></div>

@@ -1410,41 +1410,117 @@ export function initGalleryAndSettings() {
       { passive: false },
     );
 
-    lbViewport.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0 || !lbView.natW) return;
-      const startX = e.clientX;
-      const startY = e.clientY;
-      const originPanX = lbView.panX;
-      const originPanY = lbView.panY;
-      let moved = false;
+    const activePointers = new Map();
+    let panState = null;
+    let pinchState = null;
 
-      lbViewport.setPointerCapture(e.pointerId);
-      const onMove = (ev) => {
-        const dx = ev.clientX - startX;
-        const dy = ev.clientY - startY;
-        if (!moved && Math.hypot(dx, dy) < 3) return;
-        moved = true;
-        lbViewport.classList.add('is-panning');
-        lbView.panX = originPanX + dx;
-        lbView.panY = originPanY + dy;
+    const readPinchMetrics = () => {
+      const pts = [...activePointers.values()];
+      if (pts.length < 2) return null;
+      const [a, b] = pts;
+      return {
+        dist: Math.hypot(b.x - a.x, b.y - a.y),
+        midX: (a.x + b.x) / 2,
+        midY: (a.y + b.y) / 2,
+      };
+    };
+
+    const beginPinch = () => {
+      const metrics = readPinchMetrics();
+      if (!metrics || metrics.dist < 8) return;
+      pinchState = {
+        startDist: metrics.dist,
+        startScale: lbView.scale,
+        lastMidX: metrics.midX,
+        lastMidY: metrics.midY,
+      };
+      panState = null;
+      lbViewport.classList.add('is-panning');
+    };
+
+    lbViewport.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (!lbView.natW) return;
+      try {
+        lbViewport.setPointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activePointers.size === 1) {
+        pinchState = null;
+        panState = {
+          pointerId: e.pointerId,
+          startX: e.clientX,
+          startY: e.clientY,
+          originPanX: lbView.panX,
+          originPanY: lbView.panY,
+          moved: false,
+        };
+      } else if (activePointers.size >= 2) {
+        beginPinch();
+      }
+    });
+
+    lbViewport.addEventListener('pointermove', (e) => {
+      if (!activePointers.has(e.pointerId)) return;
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (activePointers.size >= 2) {
+        if (!pinchState) beginPinch();
+        const metrics = readPinchMetrics();
+        if (!pinchState || !metrics) return;
+        const ratio = metrics.dist / Math.max(pinchState.startDist, 1);
+        zoomLightboxAt(pinchState.startScale * ratio, metrics.midX, metrics.midY);
+        lbView.panX += metrics.midX - pinchState.lastMidX;
+        lbView.panY += metrics.midY - pinchState.lastMidY;
+        pinchState.lastMidX = metrics.midX;
+        pinchState.lastMidY = metrics.midY;
         clampLightboxPan();
         updateLightboxTransform();
-      };
-      const onUp = (ev) => {
-        try {
-          lbViewport.releasePointerCapture(ev.pointerId);
-        } catch {
-          // ignore
-        }
-        lbViewport.classList.remove('is-panning');
-        lbViewport.removeEventListener('pointermove', onMove);
-        lbViewport.removeEventListener('pointerup', onUp);
-        lbViewport.removeEventListener('pointercancel', onUp);
-      };
-      lbViewport.addEventListener('pointermove', onMove);
-      lbViewport.addEventListener('pointerup', onUp);
-      lbViewport.addEventListener('pointercancel', onUp);
+        return;
+      }
+
+      if (panState && panState.pointerId === e.pointerId) {
+        const dx = e.clientX - panState.startX;
+        const dy = e.clientY - panState.startY;
+        if (!panState.moved && Math.hypot(dx, dy) < 3) return;
+        panState.moved = true;
+        lbViewport.classList.add('is-panning');
+        lbView.panX = panState.originPanX + dx;
+        lbView.panY = panState.originPanY + dy;
+        clampLightboxPan();
+        updateLightboxTransform();
+      }
     });
+
+    const endPointer = (e) => {
+      activePointers.delete(e.pointerId);
+      try {
+        lbViewport.releasePointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+      if (activePointers.size < 2) {
+        pinchState = null;
+      }
+      if (activePointers.size === 1) {
+        const [id, pt] = [...activePointers.entries()][0];
+        panState = {
+          pointerId: id,
+          startX: pt.x,
+          startY: pt.y,
+          originPanX: lbView.panX,
+          originPanY: lbView.panY,
+          moved: true,
+        };
+      } else {
+        panState = null;
+        lbViewport.classList.remove('is-panning');
+      }
+    };
+    lbViewport.addEventListener('pointerup', endPointer);
+    lbViewport.addEventListener('pointercancel', endPointer);
 
     lbViewport.addEventListener('dblclick', (e) => {
       if (!lbView.natW || !lbView.natH) return;

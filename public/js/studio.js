@@ -925,15 +925,15 @@ export function initStudio() {
     document.getElementById('studio-layout')?.classList.toggle('is-rail-collapsed', collapsed);
     const expandBtn = document.getElementById('btn-expand-rail');
     if (expandBtn) expandBtn.hidden = !collapsed;
+    const backdrop = document.getElementById('studio-rail-backdrop');
+    if (backdrop) backdrop.hidden = collapsed || window.innerWidth > 820;
   };
   document.getElementById('btn-toggle-rail')?.addEventListener('click', () => {
     const layout = document.getElementById('studio-layout');
     syncRailState(!layout?.classList.contains('is-rail-collapsed'));
   });
   document.getElementById('btn-expand-rail')?.addEventListener('click', () => syncRailState(false));
-  if (window.innerWidth <= 820) {
-    syncRailState(true);
-  }
+  document.getElementById('studio-rail-backdrop')?.addEventListener('click', () => syncRailState(true));
 
   const syncQueueState = (collapsed) => {
     document.getElementById('studio-stage-hero')?.classList.toggle('is-queue-collapsed', collapsed);
@@ -942,6 +942,10 @@ export function initStudio() {
   };
   document.getElementById('btn-toggle-queue')?.addEventListener('click', () => syncQueueState(true));
   document.getElementById('btn-expand-queue')?.addEventListener('click', () => syncQueueState(false));
+  if (window.innerWidth <= 820) {
+    syncRailState(true);
+    syncQueueState(true);
+  }
 
   document.getElementById('studio-nai-model')?.addEventListener('change', applyModelCapabilityUI);
 

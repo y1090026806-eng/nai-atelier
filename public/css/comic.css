@@ -184,6 +184,20 @@
   .sb-panel-card {
     grid-template-columns: 1fr;
   }
+  .comic-topbar,
+  .comic-body {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+  .composer-canvas-stage {
+    padding: 10px;
+  }
+}
+
+@media (max-width: 680px) {
+  .sb-dialogue-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .sb-panel-visual {
