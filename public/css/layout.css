@@ -48,6 +48,7 @@
 .brand-glyph {
   width: 30px;
   height: 30px;
+  padding: 0;
   border-radius: 9px;
   background: var(--grad-brand-glyph);
   border: 1px solid var(--border-strong);
@@ -55,7 +56,18 @@
   place-items: center;
   color: var(--accent-primary);
   flex-shrink: 0;
+  cursor: pointer;
   box-shadow: var(--card-highlight), 0 0 18px -4px var(--accent-primary-shadow);
+  transition: transform var(--dur-fast) var(--ease-out), border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+}
+
+.brand-glyph:hover {
+  border-color: var(--accent-primary);
+  transform: scale(1.05);
+}
+
+.brand-glyph:active {
+  transform: scale(0.95);
 }
 
 .brand-glyph svg {
@@ -453,11 +465,15 @@
   .app-header {
     height: auto;
     flex-wrap: wrap;
-    padding: 8px 10px;
-    gap: 6px 8px;
+    padding: 6px 10px;
+    gap: 6px 6px;
   }
   .brand-lockup {
     gap: 6px;
+  }
+  .brand-glyph {
+    width: 28px;
+    height: 28px;
   }
   .workspace-nav {
     order: 3;
@@ -477,23 +493,33 @@
     font-size: 12px;
   }
   .header-actions {
-    gap: 5px;
-    margin-left: auto;
+    flex: 1 1 auto;
+    min-width: 0;
+    justify-content: flex-end;
+    gap: 4px;
     flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .header-actions::-webkit-scrollbar {
+    display: none;
   }
   .header-actions .btn {
     height: 28px;
     padding: 0 7px;
-    font-size: 11.2px;
+    font-size: 11px;
+    flex-shrink: 0;
     white-space: nowrap;
   }
   .theme-switch {
     height: 28px;
+    flex-shrink: 0;
   }
   .theme-switch-btn {
     height: 22px;
-    padding: 0 6px;
-    font-size: 11px;
+    padding: 0 5px;
+    font-size: 10.8px;
   }
   .brand-tag {
     display: none;

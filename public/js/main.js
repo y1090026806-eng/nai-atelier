@@ -275,6 +275,10 @@ async function bootstrapApp() {
   }
 
   // Top navigation bindings
+  document.getElementById('btn-brand-home')?.addEventListener('click', () => {
+    switchWorkspaceTab('studio');
+    document.querySelector('#view-studio .studio-stage-scroll')?.scrollTo({ top: 0, behavior: 'smooth' });
+  });
   document.querySelectorAll('.nav-tab[data-nav]').forEach((btn) => {
     btn.addEventListener('click', () => switchWorkspaceTab(btn.dataset.nav));
   });

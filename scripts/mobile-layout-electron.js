@@ -108,6 +108,9 @@ app.whenReady().then(async () => {
       const backdropClosed = rect('#studio-rail-backdrop');
       add('studio-rail closes via toggle button', hasCollapsedAfter && railClosedAgain && railClosedAgain.pointerEvents === 'none' && backdropClosed && backdropClosed.hidden, 'collapsed=' + hasCollapsedAfter + ' ' + JSON.stringify(railClosedAgain));
 
+      const header = rect('.app-header');
+      add('app-header compact <= 96px', header && header.h <= 96, JSON.stringify(header));
+
       const tabs = ['studio', 'assets', 'comic', 'gallery', 'llm-settings', 'nai-settings'];
       for (const tab of tabs) {
         document.querySelector('.nav-tab[data-nav="' + tab + '"]')?.click();
@@ -115,6 +118,13 @@ app.whenReady().then(async () => {
         const overflow = document.documentElement.scrollWidth - window.innerWidth;
         add('no horizontal overflow on ' + tab, overflow <= 4, 'scrollWidth=' + document.documentElement.scrollWidth + ' innerWidth=' + window.innerWidth);
       }
+
+      document.querySelector('.nav-tab[data-nav="gallery"]')?.click();
+      await wait(120);
+      document.getElementById('btn-brand-home')?.click();
+      await wait(120);
+      const studioVisible = !document.getElementById('view-studio')?.hidden;
+      add('brand star navigates back to studio', studioVisible, 'studioHidden=' + document.getElementById('view-studio')?.hidden);
 
       const failed = checks.filter(c => !c.ok);
       return { ok: failed.length === 0, checks, failedCount: failed.length };
