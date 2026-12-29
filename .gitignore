@@ -21,6 +21,15 @@ node_modules/
 # Build output
 dist/
 
+# Android generated artifacts & native binaries
+android/app/src/main/assets/app-bundle.zip
+android/app/src/main/assets/bundle-version.txt
+android/app/src/main/cpp/libnode/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+
 # Logs / OS files
 *.log
 .DS_Store

@@ -1,0 +1,106 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'android/**'
+      - 'server.js'
+      - 'lib/**'
+      - 'routes/**'
+      - 'public/**'
+      - 'scripts/prepare-android-bundle.js'
+      - '.github/workflows/build-android.yml'
+
+jobs:
+  build-android-poc:
+    name: Build arm64-v8a PoC APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies & build Android JS bundle
+        run: |
+          npm ci --ignore-scripts
+          node scripts/prepare-android-bundle.js
+          ls -lh android/app/src/main/assets/
+
+      - name: Download nodejs-mobile v18.20.4 Android binaries (arm64-v8a)
+        run: |
+          set -euo pipefail
+          TMP_NODE=$(mktemp -d)
+          curl -fSL "https://github.com/nodejs-mobile/nodejs-mobile/releases/download/v18.20.4/nodejs-mobile-v18.20.4-android.zip" -o "$TMP_NODE/nodejs-mobile.zip"
+          unzip -q "$TMP_NODE/nodejs-mobile.zip" -d "$TMP_NODE/extracted"
+
+          NODE_H=$(find "$TMP_NODE/extracted" -name "node.h" | head -n 1)
+          LIBNODE_SO=$(find "$TMP_NODE/extracted" -path "*/arm64-v8a/libnode.so" | head -n 1)
+
+          if [ -z "$NODE_H" ] || [ -z "$LIBNODE_SO" ]; then
+            echo "ERROR: Could not locate node.h or arm64-v8a/libnode.so inside archive"
+            find "$TMP_NODE/extracted" -maxdepth 4
+            exit 1
+          fi
+
+          INCLUDE_DIR=$(dirname "$(dirname "$NODE_H")")
+          echo "Found INCLUDE_DIR=$INCLUDE_DIR"
+          echo "Found LIBNODE_SO=$LIBNODE_SO"
+
+          DEST=android/app/src/main/cpp/libnode
+          rm -rf "$DEST"
+          mkdir -p "$DEST/include" "$DEST/bin/arm64-v8a"
+          cp -R "$INCLUDE_DIR/." "$DEST/include/"
+          cp "$LIBNODE_SO" "$DEST/bin/arm64-v8a/libnode.so"
+
+          ls -lh "$DEST/bin/arm64-v8a/libnode.so"
+          test -f "$DEST/include/node/node.h"
+          rm -rf "$TMP_NODE"
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK components
+        run: |
+          yes | "${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "ndk;27.2.12479018" \
+            "cmake;3.22.1"
+
+      - name: Setup Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Build Debug APK
+        working-directory: android
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Stage APK artifact
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          OUT_NAME="NAI-Atelier-v${VERSION}-android-arm64-poc.apk"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$OUT_NAME"
+          ls -lh "$OUT_NAME"
+          echo "APK_PATH=$OUT_NAME" >> "$GITHUB_ENV"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NAI-Atelier-android-arm64-poc
+          path: ${{ env.APK_PATH }}
+          retention-days: 30

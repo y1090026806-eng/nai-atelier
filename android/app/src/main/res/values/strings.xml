@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NAI Atelier</string>
+    <string name="notif_channel_name">NAI Atelier 本地服务</string>
+    <string name="notif_title">NAI Atelier 运行中</string>
+    <string name="notif_text">本地生图队列与局域网同步已就绪</string>
+    <string name="action_stop">停止服务</string>
+</resources>

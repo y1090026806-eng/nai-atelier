@@ -206,7 +206,47 @@ export function askPrompt(title, message, initialValue = '') {
 
 /* Downloads --------------------------------------------------------------- */
 
+function parseDataUrlParts(dataUrl) {
+  const match = /^data:([^;,]+)?(;base64)?,([\s\S]*)$/i.exec(String(dataUrl || ''));
+  if (!match) return null;
+  return {
+    mimeType: match[1] || 'application/octet-stream',
+    isBase64: Boolean(match[2]),
+    data: match[3] || '',
+  };
+}
+
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(reader.error || new Error('读取文件失败'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+function guessMimeFromFilename(filename) {
+  const lower = String(filename || '').toLowerCase();
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  if (lower.endsWith('.zip')) return 'application/zip';
+  if (lower.endsWith('.json')) return 'application/json';
+  return 'application/octet-stream';
+}
+
 export function downloadDataUrl(dataUrl, filename) {
+  if (typeof window.AndroidBridge?.saveBase64File === 'function') {
+    const parts = parseDataUrlParts(dataUrl);
+    if (parts && parts.isBase64) {
+      window.AndroidBridge.saveBase64File(
+        filename || 'download.png',
+        parts.mimeType || guessMimeFromFilename(filename),
+        parts.data,
+      );
+      return;
+    }
+  }
   const link = document.createElement('a');
   link.href = dataUrl;
   link.download = filename;
@@ -225,6 +265,18 @@ export async function downloadFromApi(url, fallbackFilename) {
   const match = /filename="?([^";]+)"?/i.exec(disp);
   const filename = match ? match[1] : fallbackFilename;
   const blob = await res.blob();
+  if (typeof window.AndroidBridge?.saveBase64File === 'function') {
+    const dataUrl = await blobToDataUrl(blob);
+    const parts = parseDataUrlParts(dataUrl);
+    if (parts && parts.isBase64) {
+      window.AndroidBridge.saveBase64File(
+        filename,
+        blob.type || parts.mimeType || guessMimeFromFilename(filename),
+        parts.data,
+      );
+      return;
+    }
+  }
   const objectUrl = URL.createObjectURL(blob);
   downloadDataUrl(objectUrl, filename);
   setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000);
