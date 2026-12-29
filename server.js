@@ -45,7 +45,9 @@ const OUTPUTS_DIR = process.env.OUTPUTS_DIR
 const CONFIG_FILE = path.join(DATA_DIR, 'config.json');
 
 const HOST = process.env.HOST || '127.0.0.1';
-const PORT = Number.parseInt(process.env.PORT, 10) || 3000;
+const rawPort = process.env.PORT;
+const parsedPort = rawPort !== undefined && rawPort !== '' ? Number.parseInt(rawPort, 10) : 3000;
+const PORT = Number.isInteger(parsedPort) && parsedPort >= 0 ? parsedPort : 3000;
 
 const queueWrite = createWriteQueue();
 let activeConfig = normalizeConfig(DEFAULT_CONFIG);
@@ -280,13 +282,18 @@ app.use((error, req, res, next) => {
   res.status(info.status).json({ error: { message: info.message, code: info.code } });
 });
 
-async function bootstrap() {
+async function bootstrap(options = {}) {
   await initializeStorage();
+  const listenHost = typeof options.host === 'string' && options.host.trim() ? options.host.trim() : HOST;
+  const listenPort =
+    Number.isInteger(options.port) && options.port >= 0 ? options.port : PORT;
   return new Promise((resolve, reject) => {
-    const server = app.listen(PORT, HOST, () => {
+    const server = app.listen(listenPort, listenHost, () => {
+      const addr = server.address();
+      const actualPort = addr && typeof addr === 'object' ? addr.port : listenPort;
       console.log('');
       console.log(`  NAI Atelier v${APP_VERSION}  ·  LLM × NovelAI Studio`);
-      console.log(`  Local     http://${HOST}:${PORT}`);
+      console.log(`  Local     http://${listenHost}:${actualPort}`);
       console.log(`  Config    ${CONFIG_FILE}`);
       console.log(`  Outputs   ${OUTPUTS_DIR}`);
       console.log('  Press Ctrl+C to stop.');
@@ -296,12 +303,54 @@ async function bootstrap() {
     });
     server.on('error', (error) => {
       if (error.code === 'EADDRINUSE') {
-        reject(new Error(`端口 ${PORT} 已被占用。请通过 PORT 环境变量指定其他端口。`));
+        const err = new Error(`端口 ${listenPort} 已被占用。请通过 PORT 环境变量指定其他端口。`);
+        err.code = 'EADDRINUSE';
+        reject(err);
         return;
       }
       reject(error);
     });
   });
+}
+
+function shutdown(server) {
+  try {
+    galleryStore.stopSyncServer();
+  } catch {
+    // 忽略同步服务关闭异常
+  }
+  if (!server || typeof server.close !== 'function') {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    };
+    const timer = setTimeout(done, 3000);
+    timer.unref?.();
+    try {
+      server.closeAllConnections?.();
+      server.close(() => {
+        clearTimeout(timer);
+        done();
+      });
+    } catch {
+      clearTimeout(timer);
+      done();
+    }
+  });
+}
+
+function getRuntimeStatus() {
+  return {
+    runningJob: Boolean(jobQueue.runningJob),
+    dataDir: DATA_DIR,
+    outputsDir: OUTPUTS_DIR,
+    host: HOST,
+  };
 }
 
 if (require.main === module) {
@@ -314,6 +363,8 @@ if (require.main === module) {
 module.exports = {
   app,
   bootstrap,
+  shutdown,
+  getRuntimeStatus,
   initializeStorage,
   normalizeConfig,
 };

@@ -12,6 +12,10 @@
     "test:nai": "node scripts/test-nai.js",
     "test:msgpack": "node scripts/test-msgpack.js",
     "test:v3": "node scripts/test-v3.js",
+    "test:desktop": "node scripts/test-desktop.js",
+    "desktop": "electron desktop/main.js",
+    "dist:win": "electron-builder --config desktop/electron-builder.yml --win",
+    "dist:win:dir": "electron-builder --config desktop/electron-builder.yml --win --dir",
     "test": "npm run verify && npm run test:sync && npm run test:nai && npm run test:msgpack && npm run test:v3"
   },
   "engines": {
@@ -22,5 +26,9 @@
     "axios": "^1.7.9",
     "cors": "^2.8.5",
     "express": "^4.21.2"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
   }
 }

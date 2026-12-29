@@ -1,0 +1,43 @@
+appId: com.naiatelier.desktop
+productName: NAI Atelier
+directories:
+  output: dist
+extraMetadata:
+  main: desktop/main.js
+asar: true
+files:
+  - server.js
+  - lib/**/*
+  - routes/**/*
+  - public/**/*
+  - desktop/**/*
+  - nai-atelier.ico
+  - package.json
+  - "!desktop/electron-builder.yml"
+  - "!data/**"
+  - "!outputs/**"
+  - "!scripts/**"
+  - "!docs/**"
+  - "!dist/**"
+  - "!*.log"
+  - "!start-nai-atelier.bat"
+  - "!.git/**"
+win:
+  icon: nai-atelier.ico
+  signAndEditExecutable: false
+  target:
+    - target: portable
+      arch:
+        - x64
+    - target: nsis
+      arch:
+        - x64
+portable:
+  artifactName: NAI-Atelier-${version}-Portable.exe
+nsis:
+  artifactName: NAI-Atelier-${version}-Setup.exe
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: NAI Atelier
