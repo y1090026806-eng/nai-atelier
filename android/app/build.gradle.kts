@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val envVersionCode = System.getenv("ANDROID_VERSION_CODE")?.toIntOrNull() ?: 30200
+val envVersionCode = System.getenv("ANDROID_VERSION_CODE")?.toIntOrNull() ?: 30300
 val keystoreFilePath = System.getenv("NAI_KEYSTORE_FILE") ?: ""
 val keystorePassword = System.getenv("NAI_KEYSTORE_PASSWORD") ?: ""
 val keyAliasValue = System.getenv("NAI_KEY_ALIAS") ?: ""
@@ -25,7 +25,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = envVersionCode
-        versionName = "3.2.0"
+        versionName = "3.3.0"
 
         externalNativeBuild {
             cmake {

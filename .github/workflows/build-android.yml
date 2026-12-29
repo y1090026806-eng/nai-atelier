@@ -95,7 +95,7 @@ jobs:
           KEY_PWD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          VERSION_CODE=$((30200 + GITHUB_RUN_NUMBER))
+          VERSION_CODE=$((30300 + GITHUB_RUN_NUMBER))
           echo "ANDROID_VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
           if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PWD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PWD" ]; then
             KS_PATH="$RUNNER_TEMP/nai-atelier-release.p12"
