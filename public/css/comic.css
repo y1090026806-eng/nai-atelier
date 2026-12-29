@@ -189,6 +189,29 @@
     padding-left: 10px;
     padding-right: 10px;
   }
+  .comic-topbar {
+    gap: 7px;
+  }
+  .comic-topbar .inline-group {
+    width: 100%;
+    min-width: 0 !important;
+  }
+  .comic-topbar input[type="text"] {
+    max-width: none !important;
+    flex: 1;
+  }
+  .comic-topbar .cond-tabs {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+  }
+  .comic-topbar .cond-tab {
+    justify-content: center;
+    font-size: 11.4px;
+    padding: 5px 6px;
+    white-space: nowrap;
+  }
   .composer-canvas-stage {
     padding: 10px;
   }

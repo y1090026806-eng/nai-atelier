@@ -43,12 +43,30 @@ function getCurrentTheme() {
   return VALID_THEMES.has(current) ? current : 'walnut';
 }
 
+const THEME_ORDER = ['parchment', 'walnut', 'classic'];
+const THEME_ICON = {
+  parchment: '☀',
+  walnut: '☾',
+  classic: '✦',
+};
+const THEME_LABEL = {
+  parchment: '羊皮纸（日）',
+  walnut: '胡桃木（夜）',
+  classic: '星夜紫（原版）',
+};
+
 function updateThemeToggleUi(theme) {
   document.querySelectorAll('#theme-switcher [data-theme-pick]').forEach((btn) => {
     const active = btn.dataset.themePick === theme;
     btn.classList.toggle('is-active', active);
     btn.setAttribute('aria-pressed', active ? 'true' : 'false');
   });
+  const mobileBtn = document.getElementById('btn-mobile-theme-cycle');
+  if (mobileBtn) {
+    mobileBtn.textContent = THEME_ICON[theme] || '☀';
+    mobileBtn.title = `当前主题：${THEME_LABEL[theme] || theme}（点击切换）`;
+    mobileBtn.setAttribute('aria-label', mobileBtn.title);
+  }
 }
 
 const THEME_BAR_BG = {
@@ -130,6 +148,12 @@ async function bootstrapApp() {
     const btn = e.target.closest('[data-theme-pick]');
     if (!btn) return;
     applyTheme(btn.dataset.themePick, { persist: true });
+  });
+
+  document.getElementById('btn-mobile-theme-cycle')?.addEventListener('click', () => {
+    const cur = getCurrentTheme();
+    const next = THEME_ORDER[(THEME_ORDER.indexOf(cur) + 1) % THEME_ORDER.length];
+    applyTheme(next, { persist: true });
   });
 
   if (typeof window.AndroidBridge?.importBackupZip === 'function') {

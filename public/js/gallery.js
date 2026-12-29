@@ -1111,6 +1111,25 @@ export function initGalleryAndSettings() {
   // Gallery toolbar & filters
   document.getElementById('gallery-search-input')?.addEventListener('input', renderGallery);
 
+  const toolsToggleBtn = document.getElementById('btn-gallery-tools-toggle');
+  const toolsDrawer = document.getElementById('gallery-tools-drawer');
+  const setToolsOpen = (open) => {
+    if (!toolsDrawer) return;
+    toolsDrawer.classList.toggle('is-open', open);
+    if (toolsToggleBtn) {
+      toolsToggleBtn.classList.toggle('is-active', open);
+      toolsToggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+  };
+  toolsToggleBtn?.addEventListener('click', () => {
+    setToolsOpen(!toolsDrawer?.classList.contains('is-open'));
+  });
+  toolsDrawer?.addEventListener('click', (e) => {
+    if (e.target.closest('button') && window.innerWidth <= 820) {
+      setToolsOpen(false);
+    }
+  });
+
   document.getElementById('btn-gallery-mode-images')?.addEventListener('click', (e) => {
     galleryViewMode = 'images';
     e.currentTarget.classList.add('is-active');

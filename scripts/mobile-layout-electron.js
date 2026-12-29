@@ -121,6 +121,23 @@ app.whenReady().then(async () => {
 
       document.querySelector('.nav-tab[data-nav="gallery"]')?.click();
       await wait(120);
+      const galToolbar = rect('.gallery-toolbar');
+      const galAlbum = rect('.gallery-album-row');
+      const galTopH = (galToolbar?.h || 0) + (galAlbum?.h || 0);
+      add('gallery top controls compact <= 150px', galTopH > 0 && galTopH <= 150, 'toolbar=' + (galToolbar?.h || 0) + ' album=' + (galAlbum?.h || 0) + ' total=' + galTopH);
+
+      document.getElementById('btn-gallery-tools-toggle')?.click();
+      await wait(80);
+      const drawerOpen = document.getElementById('gallery-tools-drawer')?.classList.contains('is-open');
+      add('gallery tools drawer toggles open', drawerOpen, 'isOpen=' + drawerOpen);
+      document.getElementById('btn-gallery-tools-toggle')?.click();
+
+      const prevTheme = document.documentElement.dataset.theme;
+      document.getElementById('btn-mobile-theme-cycle')?.click();
+      await wait(60);
+      const nextTheme = document.documentElement.dataset.theme;
+      add('mobile theme cycle button switches theme', prevTheme !== nextTheme, prevTheme + ' -> ' + nextTheme);
+
       document.getElementById('btn-brand-home')?.click();
       await wait(120);
       const studioVisible = !document.getElementById('view-studio')?.hidden;
