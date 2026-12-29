@@ -14,9 +14,12 @@ on:
       - 'scripts/prepare-android-bundle.js'
       - '.github/workflows/build-android.yml'
 
+permissions:
+  contents: write
+
 jobs:
   build-android-poc:
-    name: Build arm64-v8a PoC APK
+    name: Build arm64-v8a APK & Publish Release
     runs-on: ubuntu-latest
     timeout-minutes: 25
 
@@ -53,9 +56,6 @@ jobs:
           fi
 
           INCLUDE_DIR=$(dirname "$(dirname "$NODE_H")")
-          echo "Found INCLUDE_DIR=$INCLUDE_DIR"
-          echo "Found LIBNODE_SO=$LIBNODE_SO"
-
           DEST=android/app/src/main/cpp/libnode
           rm -rf "$DEST"
           mkdir -p "$DEST/include" "$DEST/bin/arm64-v8a"
@@ -86,21 +86,98 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      - name: Build Debug APK
-        working-directory: android
-        run: gradle assembleDebug --no-daemon --stacktrace
-
-      - name: Stage APK artifact
+      - name: Decode Release Keystore (if configured)
+        id: keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PWD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PWD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          set -euo pipefail
+          VERSION_CODE=$((30200 + GITHUB_RUN_NUMBER))
+          echo "ANDROID_VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PWD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PWD" ]; then
+            KS_PATH="$RUNNER_TEMP/nai-atelier-release.p12"
+            echo "$KEYSTORE_B64" | base64 --decode > "$KS_PATH"
+            keytool -list -storetype PKCS12 -keystore "$KS_PATH" -storepass "$KEYSTORE_PWD" -alias "$KEY_ALIAS" > /dev/null
+            echo "NAI_KEYSTORE_FILE=$KS_PATH" >> "$GITHUB_ENV"
+            echo "NAI_KEYSTORE_PASSWORD=$KEYSTORE_PWD" >> "$GITHUB_ENV"
+            echo "NAI_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "NAI_KEY_PASSWORD=$KEY_PWD" >> "$GITHUB_ENV"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "Keystore verified OK (versionCode=$VERSION_CODE)"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "No release keystore configured; building debug APK"
+          fi
+
+      - name: Build Signed Release APK
+        working-directory: android
+        run: |
+          if [ "${{ steps.keystore.outputs.signed }}" = "true" ]; then
+            gradle assembleRelease --no-daemon --stacktrace
+          else
+            gradle assembleDebug --no-daemon --stacktrace
+          fi
+
+      - name: Stage APK & update-manifest.json
+        env:
+          REPO: ${{ github.repository }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
           VERSION=$(node -p "require('./package.json').version")
-          OUT_NAME="NAI-Atelier-v${VERSION}-android-arm64-poc.apk"
-          cp android/app/build/outputs/apk/debug/app-debug.apk "$OUT_NAME"
+          OUT_NAME="NAI-Atelier-android-arm64.apk"
+          if [ "${{ steps.keystore.outputs.signed }}" = "true" ]; then
+            cp android/app/build/outputs/apk/release/app-release.apk "$OUT_NAME"
+          else
+            cp android/app/build/outputs/apk/debug/app-debug.apk "$OUT_NAME"
+          fi
+          NATIVE_HASH=$(cat android/app/src/main/assets/native-hash.txt | tr -d '\r\n')
+          COMMIT_MSG=$(git log -1 --pretty=%s)
+          APK_SIZE=$(wc -c < "$OUT_NAME")
+          PUBLISHED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          node -e '
+            const fs = require("fs");
+            const manifest = {
+              version: process.argv[1],
+              versionCode: Number(process.argv[2]),
+              commitSha: process.argv[3],
+              commitMessage: process.argv[4],
+              nativeHash: process.argv[5],
+              apkName: process.argv[6],
+              apkSize: Number(process.argv[7]),
+              apkUrl: `https://github.com/${process.argv[8]}/releases/download/android-latest/${process.argv[6]}`,
+              publishedAt: process.argv[9],
+            };
+            fs.writeFileSync("update-manifest.json", JSON.stringify(manifest, null, 2));
+          ' "$VERSION" "$ANDROID_VERSION_CODE" "$COMMIT_SHA" "$COMMIT_MSG" "$NATIVE_HASH" "$OUT_NAME" "$APK_SIZE" "$REPO" "$PUBLISHED_AT"
+          cat update-manifest.json
           ls -lh "$OUT_NAME"
           echo "APK_PATH=$OUT_NAME" >> "$GITHUB_ENV"
+
+      - name: Publish rolling Release (android-latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
+          NOTES="NAI Atelier v${VERSION} (versionCode ${ANDROID_VERSION_CODE}) · commit ${GITHUB_SHA:0:7}
+
+          此 Release 用于 Android 应用内检查更新与一键覆盖安装（固定签名，保留全部本地数据）。"
+          if gh release view android-latest >/dev/null 2>&1; then
+            gh release edit android-latest --title "NAI Atelier Android Latest (v${VERSION})" --notes "$NOTES"
+          else
+            gh release create android-latest --title "NAI Atelier Android Latest (v${VERSION})" --notes "$NOTES" --latest=false
+          fi
+          gh release upload android-latest "$APK_PATH" update-manifest.json --clobber
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: NAI-Atelier-android-arm64-poc
-          path: ${{ env.APK_PATH }}
+          name: NAI-Atelier-android-arm64
+          path: |
+            ${{ env.APK_PATH }}
+            update-manifest.json
           retention-days: 30

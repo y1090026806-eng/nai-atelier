@@ -34,6 +34,7 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import org.json.JSONObject
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
@@ -69,6 +70,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var errorScroll: ScrollView
     private lateinit var errorDetailText: TextView
     private lateinit var actionRow: LinearLayout
+    private lateinit var rollbackBtn: Button
 
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var pollAttempts = 0
@@ -239,8 +241,22 @@ class MainActivity : AppCompatActivity() {
                 startBackendAndWait()
             }
         }
+        rollbackBtn = Button(this).apply {
+            text = "回滚上一版"
+            visibility = View.GONE
+            setTextColor(accentGold)
+            setOnClickListener {
+                if (NodeRuntime.rollbackHotUpdate(applicationContext)) {
+                    Toast.makeText(this@MainActivity, "已回滚到上一版本，正在重启…", Toast.LENGTH_SHORT).show()
+                    restartApp()
+                } else {
+                    Toast.makeText(this@MainActivity, "没有可回滚的版本", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
         actionRow.addView(copyBtn)
         actionRow.addView(retryBtn)
+        actionRow.addView(rollbackBtn)
         splashContainer.addView(actionRow)
 
         rootContainer.addView(
@@ -414,6 +430,7 @@ class MainActivity : AppCompatActivity() {
         val deviceInfo = "Device: ${Build.MANUFACTURER} ${Build.MODEL} | Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})"
         errorDetailText.text = "$deviceInfo\nError: $message\n\n--- node-startup.log ---\n$logText"
         errorScroll.visibility = View.VISIBLE
+        rollbackBtn.visibility = if (NodeRuntime.hasRollback(applicationContext)) View.VISIBLE else View.GONE
         actionRow.visibility = View.VISIBLE
     }
 
@@ -663,6 +680,18 @@ class MainActivity : AppCompatActivity() {
         exitProcess(0)
     }
 
+    private fun emitUpdateEvent(payload: JSONObject) {
+        val safeJson = JSONObject.quote(payload.toString())
+        runOnUiThread {
+            if (::webView.isInitialized) {
+                webView.evaluateJavascript(
+                    "window.__onAndroidUpdateEvent && window.__onAndroidUpdateEvent(JSON.parse($safeJson));",
+                    null,
+                )
+            }
+        }
+    }
+
     inner class AndroidBridge {
         @JavascriptInterface
         fun saveBase64File(filename: String, mimeType: String, base64Data: String) {
@@ -696,6 +725,88 @@ class MainActivity : AppCompatActivity() {
         fun exportBackupZip() {
             runOnUiThread {
                 runBackupExport()
+            }
+        }
+
+        @JavascriptInterface
+        fun getAppUpdateInfo(): String {
+            return NodeRuntime.getInstalledInfo(applicationContext).toString()
+        }
+
+        @JavascriptInterface
+        fun checkGitHubUpdates() {
+            Thread {
+                try {
+                    val info = GitHubUpdater.checkUpdates(applicationContext)
+                    emitUpdateEvent(JSONObject().apply {
+                        put("type", "check_result")
+                        put("data", info)
+                    })
+                } catch (t: Throwable) {
+                    emitUpdateEvent(JSONObject().apply {
+                        put("type", "error")
+                        put("stage", "check")
+                        put("message", t.message ?: "检查更新失败")
+                    })
+                }
+            }.start()
+        }
+
+        @JavascriptInterface
+        fun applyHotUpdate(targetSha: String) {
+            Thread {
+                try {
+                    val result = GitHubUpdater.applyHotUpdate(applicationContext, targetSha) { pct, msg ->
+                        emitUpdateEvent(JSONObject().apply {
+                            put("type", "progress")
+                            put("stage", "hot")
+                            put("percent", pct)
+                            put("message", msg)
+                        })
+                    }
+                    emitUpdateEvent(JSONObject().apply {
+                        put("type", "hot_done")
+                        put("data", result)
+                    })
+                } catch (t: Throwable) {
+                    emitUpdateEvent(JSONObject().apply {
+                        put("type", "error")
+                        put("stage", "hot")
+                        put("message", t.message ?: "热更新失败")
+                    })
+                }
+            }.start()
+        }
+
+        @JavascriptInterface
+        fun downloadAndInstallApk(apkUrl: String) {
+            Thread {
+                try {
+                    GitHubUpdater.downloadAndPromptInstallApk(this@MainActivity, apkUrl) { pct, msg ->
+                        emitUpdateEvent(JSONObject().apply {
+                            put("type", "progress")
+                            put("stage", "apk")
+                            put("percent", pct)
+                            put("message", msg)
+                        })
+                    }
+                    emitUpdateEvent(JSONObject().apply {
+                        put("type", "apk_ready")
+                    })
+                } catch (t: Throwable) {
+                    emitUpdateEvent(JSONObject().apply {
+                        put("type", "error")
+                        put("stage", "apk")
+                        put("message", t.message ?: "APK 下载失败")
+                    })
+                }
+            }.start()
+        }
+
+        @JavascriptInterface
+        fun restartAppNow() {
+            runOnUiThread {
+                restartApp()
             }
         }
     }

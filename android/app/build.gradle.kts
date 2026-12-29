@@ -3,6 +3,18 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val envVersionCode = System.getenv("ANDROID_VERSION_CODE")?.toIntOrNull() ?: 30200
+val keystoreFilePath = System.getenv("NAI_KEYSTORE_FILE") ?: ""
+val keystorePassword = System.getenv("NAI_KEYSTORE_PASSWORD") ?: ""
+val keyAliasValue = System.getenv("NAI_KEY_ALIAS") ?: ""
+val keyPasswordValue = System.getenv("NAI_KEY_PASSWORD") ?: ""
+val hasReleaseSigning =
+    keystoreFilePath.isNotBlank() &&
+        file(keystoreFilePath).exists() &&
+        keystorePassword.isNotBlank() &&
+        keyAliasValue.isNotBlank() &&
+        keyPasswordValue.isNotBlank()
+
 android {
     namespace = "com.naiatelier.android"
     compileSdk = 35
@@ -12,7 +24,7 @@ android {
         applicationId = "com.naiatelier.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 30200
+        versionCode = envVersionCode
         versionName = "3.2.0"
 
         externalNativeBuild {
@@ -27,9 +39,26 @@ android {
         }
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(keystoreFilePath)
+                storePassword = keystorePassword
+                storeType = "PKCS12"
+                keyAlias = keyAliasValue
+                keyPassword = keyPasswordValue
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = if (hasReleaseSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
         debug {
             isDebuggable = true

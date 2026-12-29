@@ -1,7 +1,9 @@
 package com.naiatelier.android
 
 import android.content.Context
+import android.os.Build
 import android.util.Log
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
@@ -25,6 +27,7 @@ object NodeRuntime {
     private external fun startNodeWithArguments(arguments: Array<String>): Int
 
     fun appDir(context: Context): File = File(context.filesDir, "app")
+    fun appPrevDir(context: Context): File = File(context.filesDir, "app-prev")
     fun dataDir(context: Context): File = File(context.filesDir, "data")
     fun outputsDir(context: Context): File = File(context.filesDir, "outputs")
     fun logFile(context: Context): File = File(context.filesDir, "node-startup.log")
@@ -44,7 +47,7 @@ object NodeRuntime {
         }
     }
 
-    private fun readAssetText(context: Context, name: String): String? {
+    fun readAssetText(context: Context, name: String): String? {
         return try {
             context.assets.open(name).bufferedReader(Charsets.UTF_8).use { it.readText().trim() }
         } catch (_: Throwable) {
@@ -52,13 +55,75 @@ object NodeRuntime {
         }
     }
 
+    fun getInstalledInfo(context: Context): JSONObject {
+        val pkgInfo = context.packageManager.getPackageInfo(context.packageName, 0)
+        val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            pkgInfo.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            pkgInfo.versionCode.toLong()
+        }
+        val versionName = pkgInfo.versionName ?: "3.2.0"
+
+        val app = appDir(context)
+        val installedCommitFile = File(app, ".installed-commit")
+        val installedCommit = when {
+            installedCommitFile.exists() -> installedCommitFile.readText(Charsets.UTF_8).trim()
+            else -> readAssetText(context, "bundle-commit.txt") ?: "dev"
+        }
+        val nativeHash = readAssetText(context, "native-hash.txt") ?: ""
+
+        return JSONObject().apply {
+            put("apkVersionName", versionName)
+            put("apkVersionCode", versionCode)
+            put("installedCommit", installedCommit)
+            put("nativeHash", nativeHash)
+            put("hasRollback", hasRollback(context))
+        }
+    }
+
+    fun hasRollback(context: Context): Boolean {
+        val prev = appPrevDir(context)
+        return prev.exists() && File(prev, "android-entry.js").exists()
+    }
+
+    fun rollbackHotUpdate(context: Context): Boolean {
+        val prev = appPrevDir(context)
+        val current = appDir(context)
+        if (!hasRollback(context)) return false
+        return try {
+            val failed = File(context.filesDir, "app-failed-${System.currentTimeMillis()}")
+            if (current.exists()) {
+                current.renameTo(failed)
+            }
+            val ok = prev.renameTo(current)
+            if (ok) {
+                failed.deleteRecursively()
+                lastError = null
+            } else if (failed.exists()) {
+                failed.renameTo(current)
+            }
+            ok
+        } catch (t: Throwable) {
+            Log.e(TAG, "rollbackHotUpdate failed", t)
+            false
+        }
+    }
+
     private fun ensureBundleExtracted(context: Context): File {
         val targetDir = appDir(context)
-        val versionFile = File(targetDir, ".bundle-version")
+        val apkMarkerFile = File(targetDir, ".apk-bundle-version")
+        val legacyVersionFile = File(targetDir, ".bundle-version")
         val assetVersion = readAssetText(context, "bundle-version.txt") ?: "dev"
-        val installedVersion = if (versionFile.exists()) versionFile.readText(Charsets.UTF_8).trim() else ""
+        val installedApkBundle = when {
+            apkMarkerFile.exists() -> apkMarkerFile.readText(Charsets.UTF_8).trim()
+            legacyVersionFile.exists() -> legacyVersionFile.readText(Charsets.UTF_8).trim()
+            else -> ""
+        }
 
-        if (targetDir.exists() && installedVersion == assetVersion && File(targetDir, "android-entry.js").exists()) {
+        // 仅当 APK 本身升级（内置 bundle-version 变化）或核心入口缺失时才重新解压；
+        // 热更新不会修改 .apk-bundle-version，因此重启后会保留热更新后的代码。
+        if (targetDir.exists() && installedApkBundle == assetVersion && File(targetDir, "android-entry.js").exists()) {
             return targetDir
         }
 
@@ -95,7 +160,11 @@ object NodeRuntime {
             }
         }
 
-        versionFile.writeText(assetVersion, Charsets.UTF_8)
+        apkMarkerFile.writeText(assetVersion, Charsets.UTF_8)
+        val assetCommit = readAssetText(context, "bundle-commit.txt") ?: "dev"
+        File(targetDir, ".installed-commit").writeText(assetCommit, Charsets.UTF_8)
+        // APK 升级后旧热更新回滚副本已过时
+        appPrevDir(context).deleteRecursively()
         return targetDir
     }
 

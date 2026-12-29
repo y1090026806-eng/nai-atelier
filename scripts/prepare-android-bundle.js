@@ -20,6 +20,53 @@ const ROOT = path.resolve(__dirname, '..');
 const ASSETS_DIR = path.join(ROOT, 'android', 'app', 'src', 'main', 'assets');
 const OUT_ZIP = path.join(ASSETS_DIR, 'app-bundle.zip');
 const OUT_VERSION = path.join(ASSETS_DIR, 'bundle-version.txt');
+const OUT_COMMIT = path.join(ASSETS_DIR, 'bundle-commit.txt');
+const OUT_NATIVE_HASH = path.join(ASSETS_DIR, 'native-hash.txt');
+
+function computeGitCommit() {
+  if (process.env.GITHUB_SHA && /^[0-9a-f]{7,40}$/i.test(process.env.GITHUB_SHA.trim())) {
+    return process.env.GITHUB_SHA.trim();
+  }
+  try {
+    return execSync('git rev-parse HEAD', { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'] })
+      .toString('utf8')
+      .trim() || 'dev';
+  } catch {
+    return 'dev';
+  }
+}
+
+function hashFileOrDir(hash, targetPath, relPrefix) {
+  if (!fs.existsSync(targetPath)) return;
+  const stat = fs.statSync(targetPath);
+  if (stat.isDirectory()) {
+    const entries = fs.readdirSync(targetPath, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+    for (const entry of entries) {
+      if (entry.name === 'libnode') continue;
+      hashFileOrDir(hash, path.join(targetPath, entry.name), `${relPrefix}/${entry.name}`);
+    }
+  } else if (stat.isFile()) {
+    hash.update(relPrefix);
+    hash.update('\n');
+    hash.update(fs.readFileSync(targetPath));
+    hash.update('\n');
+  }
+}
+
+function computeNativeHash() {
+  const hash = crypto.createHash('sha256');
+  hashFileOrDir(hash, path.join(ROOT, 'android', 'app', 'src', 'main', 'java'), 'java');
+  hashFileOrDir(hash, path.join(ROOT, 'android', 'app', 'src', 'main', 'cpp'), 'cpp');
+  hashFileOrDir(hash, path.join(ROOT, 'android', 'app', 'build.gradle.kts'), 'build.gradle.kts');
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+    hash.update('deps:');
+    hash.update(JSON.stringify(pkg.dependencies || {}));
+  } catch {
+    // ignore
+  }
+  return hash.digest('hex').slice(0, 12);
+}
 
 const COPY_ITEMS = [
   'server.js',
@@ -147,10 +194,16 @@ function main() {
     const entryCount = auditZip(OUT_ZIP);
     const buffer = fs.readFileSync(OUT_ZIP);
     const sha256 = crypto.createHash('sha256').update(buffer).digest('hex');
+    const commitSha = computeGitCommit();
+    const nativeHash = computeNativeHash();
     fs.writeFileSync(OUT_VERSION, `${sha256}\n`, 'utf8');
+    fs.writeFileSync(OUT_COMMIT, `${commitSha}\n`, 'utf8');
+    fs.writeFileSync(OUT_NATIVE_HASH, `${nativeHash}\n`, 'utf8');
 
     const sizeMb = (buffer.length / 1024 / 1024).toFixed(2);
-    console.log(`[android:bundle] OK ${OUT_ZIP} (${sizeMb} MB, ${entryCount} files, sha256=${sha256.slice(0, 12)})`);
+    console.log(
+      `[android:bundle] OK ${OUT_ZIP} (${sizeMb} MB, ${entryCount} files, sha256=${sha256.slice(0, 12)}, commit=${commitSha.slice(0, 7)}, native=${nativeHash})`,
+    );
   } finally {
     fs.rmSync(stageDir, { recursive: true, force: true });
   }

@@ -75,6 +75,7 @@
         </div>
         <button type="button" class="btn btn-sm" id="btn-open-png-inspect" title="拖入或选择外部 PNG 解析生成参数">PNG 解析</button>
         <input type="file" id="global-png-input" accept="image/png,image/*" hidden />
+        <button type="button" class="btn btn-sm" id="btn-open-android-update" title="从 GitHub 检查并拉取最新更新" hidden>更新</button>
         <button type="button" class="btn btn-sm" id="btn-open-sync" title="局域网双机作品与记录同步">设备同步</button>
       </div>
     </header>
@@ -1420,6 +1421,24 @@
         <h3 class="panel-title">局域网双设备增量同步（作品 / 画册 / 记录 / 收藏）</h3>
         <button type="button" class="btn btn-sm btn-ghost" data-close-dialog="sync-modal">✕</button>
       </div>
+      <div class="slot-card" id="android-update-card" hidden>
+        <div class="panel-head" style="padding: 0; border: none; margin: 0;">
+          <strong>GitHub 应用内更新</strong>
+          <span class="badge" id="android-update-badge">待检查</span>
+        </div>
+        <p class="help-text" id="android-update-local">当前版本：读取中…</p>
+        <p class="help-text" id="android-update-status">点击「检查更新」直接连接 GitHub 获取最新代码（3 秒热更新）或新版 APK（一键覆盖安装，保留全部数据）。</p>
+        <div class="progress-track" id="android-update-progress-wrap" hidden>
+          <div class="progress-fill" id="android-update-progress-bar" style="width: 0%;"></div>
+        </div>
+        <div class="inline-group" style="flex-wrap: wrap; gap: 6px;">
+          <button type="button" class="btn btn-sm" id="btn-android-check-update">检查更新</button>
+          <button type="button" class="btn btn-sm btn-primary" id="btn-android-hot-update" hidden>拉取最新代码（热更新）</button>
+          <button type="button" class="btn btn-sm btn-primary" id="btn-android-apk-update" hidden>下载并安装新版 APK</button>
+          <button type="button" class="btn btn-sm" id="btn-android-restart-now" hidden>立即重启生效</button>
+        </div>
+      </div>
+
       <p class="help-text">同步快照绝不包含 API Key。开启本机监听前必须设置不少于 8 位的同步口令；每次合并前会自动在 data/backups 生成快照备份。</p>
       <div class="slot-card">
         <strong>本机同步服务设置</strong>
