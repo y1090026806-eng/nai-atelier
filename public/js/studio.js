@@ -931,6 +931,9 @@ export function initStudio() {
     syncRailState(!layout?.classList.contains('is-rail-collapsed'));
   });
   document.getElementById('btn-expand-rail')?.addEventListener('click', () => syncRailState(false));
+  if (window.innerWidth <= 820) {
+    syncRailState(true);
+  }
 
   const syncQueueState = (collapsed) => {
     document.getElementById('studio-stage-hero')?.classList.toggle('is-queue-collapsed', collapsed);

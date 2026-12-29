@@ -1461,6 +1461,15 @@
         </div>
       </div>
 
+      <div class="slot-card" id="android-migration-card" hidden>
+        <strong>Android 完整数据迁移（免 Root）</strong>
+        <p class="help-text">支持导入/导出包含 <code>data/</code>（配置、API Key、预设、角色库、漫画、记录）与 <code>outputs/</code>（全部作品原图）的完整备份 ZIP 包。旧版 Termux 部署可直接打包后在此一键迁入。</p>
+        <div class="toolbar-row">
+          <button type="button" class="btn btn-sm" id="btn-android-export-zip">导出完整备份 ZIP</button>
+          <button type="button" class="btn btn-sm btn-primary" id="btn-android-import-zip">导入完整备份 ZIP</button>
+        </div>
+      </div>
+
       <div class="toolbar-row">
         <button type="button" class="btn" id="btn-save-sync-config">保存同步配置</button>
         <button type="button" class="btn btn-primary" id="btn-run-sync-now">立即双向同步</button>

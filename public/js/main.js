@@ -51,11 +51,20 @@ function updateThemeToggleUi(theme) {
   });
 }
 
+const THEME_BAR_BG = {
+  parchment: '#efe7d6',
+  walnut: '#131211',
+  classic: '#11111b',
+};
+
 function applyTheme(theme, { persist = true } = {}) {
   const normalized = VALID_THEMES.has(theme) ? theme : 'walnut';
   document.documentElement.dataset.theme = normalized;
   const meta = document.getElementById('meta-color-scheme');
   if (meta) meta.content = normalized === 'parchment' ? 'light' : 'dark';
+  if (typeof window.AndroidBridge?.setSystemBarTheme === 'function') {
+    window.AndroidBridge.setSystemBarTheme(normalized === 'parchment', THEME_BAR_BG[normalized] || '#131211');
+  }
   if (persist) {
     try {
       localStorage.setItem(THEME_STORAGE_KEY, normalized);
@@ -122,6 +131,17 @@ async function bootstrapApp() {
     if (!btn) return;
     applyTheme(btn.dataset.themePick, { persist: true });
   });
+
+  if (typeof window.AndroidBridge?.importBackupZip === 'function') {
+    const card = document.getElementById('android-migration-card');
+    if (card) card.hidden = false;
+    document.getElementById('btn-android-import-zip')?.addEventListener('click', () => {
+      window.AndroidBridge.importBackupZip();
+    });
+    document.getElementById('btn-android-export-zip')?.addEventListener('click', () => {
+      window.AndroidBridge.exportBackupZip?.();
+    });
+  }
 
   // Top navigation bindings
   document.querySelectorAll('.nav-tab[data-nav]').forEach((btn) => {

@@ -36,12 +36,28 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+import kotlin.system.exitProcess
 
 class MainActivity : AppCompatActivity() {
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -86,9 +102,19 @@ class MainActivity : AppCompatActivity() {
             callback.onReceiveValue(if (uris.isEmpty()) null else uris.toTypedArray())
         }
 
+    private val importZipLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                runBackupImport(uri)
+            }
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 默认不全屏：明确为系统状态栏、挖孔区、底部手势栏与软键盘留出安全边距
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         buildUi()
+        applySystemBarAppearance(isLight = false, bgHex = "#131211")
         configureWebView()
         setupBackHandler()
 
@@ -110,7 +136,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildUi() {
-        val bgColor = Color.parseColor("#141210")
+        val bgColor = Color.parseColor("#131211")
         val textPrimary = Color.parseColor("#F3EDE4")
         val textSecondary = Color.parseColor("#B8ADA0")
         val accentGold = Color.parseColor("#D4A373")
@@ -118,6 +144,16 @@ class MainActivity : AppCompatActivity() {
 
         rootContainer = FrameLayout(this).apply {
             setBackgroundColor(bgColor)
+        }
+
+        ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { view, windowInsets ->
+            val insets = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or
+                    WindowInsetsCompat.Type.displayCutout() or
+                    WindowInsetsCompat.Type.ime(),
+            )
+            view.setPadding(insets.left, insets.top, insets.right, insets.bottom)
+            windowInsets
         }
 
         webView = WebView(this).apply {
@@ -216,6 +252,26 @@ class MainActivity : AppCompatActivity() {
         )
 
         setContentView(rootContainer)
+        ViewCompat.requestApplyInsets(rootContainer)
+    }
+
+    private fun applySystemBarAppearance(isLight: Boolean, bgHex: String) {
+        val color = try {
+            Color.parseColor(bgHex)
+        } catch (_: Throwable) {
+            if (isLight) Color.parseColor("#efe7d6") else Color.parseColor("#131211")
+        }
+        rootContainer.setBackgroundColor(color)
+        webView.setBackgroundColor(color)
+        splashContainer.setBackgroundColor(color)
+        @Suppress("DEPRECATION")
+        window.statusBarColor = color
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = color
+
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        controller.isAppearanceLightStatusBars = isLight
+        controller.isAppearanceLightNavigationBars = isLight
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -226,12 +282,12 @@ class MainActivity : AppCompatActivity() {
             databaseEnabled = true
             allowFileAccess = true
             allowContentAccess = true
-            loadWithOverviewMode = true
+            loadWithOverviewMode = false
             useWideViewPort = true
             cacheMode = WebSettings.LOAD_DEFAULT
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-            setSupportZoom(true)
-            builtInZoomControls = true
+            setSupportZoom(false)
+            builtInZoomControls = false
             displayZoomControls = false
         }
 
@@ -338,6 +394,7 @@ class MainActivity : AppCompatActivity() {
                     webLoaded = true
                     splashContainer.visibility = View.GONE
                     webView.visibility = View.VISIBLE
+                    ViewCompat.requestApplyInsets(rootContainer)
                     webView.loadUrl("http://127.0.0.1:${NodeRuntime.DEFAULT_PORT}")
                 } else if (pollAttempts >= maxPollAttempts) {
                     val err = NodeRuntime.lastError ?: "等待本地服务 /api/health 超时（${pollAttempts * 400 / 1000}s）"
@@ -421,6 +478,191 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * 解析备份 ZIP 中的相对路径，返回 Pair(bucket, relativePath)。
+     * 支持根目录直接为 `data/...`、`outputs/...`，也支持外层套了一层目录如 `nai-atelier/data/...`。
+     */
+    private fun extractBackupTarget(rawName: String): Pair<String, String>? {
+        val normalized = rawName.replace('\\', '/').trimStart('/')
+        if (normalized.isEmpty() || normalized.contains("..")) return null
+        val lower = normalized.lowercase(Locale.ROOT)
+        if (lower.contains("node_modules/") || lower.contains("/.git/") || lower.startsWith(".git/") || lower.endsWith(".log")) {
+            return null
+        }
+
+        val dataIdx = if (lower.startsWith("data/")) 0 else lower.indexOf("/data/").let { if (it >= 0) it + 1 else -1 }
+        if (dataIdx >= 0) {
+            val rel = normalized.substring(dataIdx + "data/".length)
+            if (rel.isEmpty() || rel.equals("jobs.json", ignoreCase = true)) return null
+            return Pair("data", rel)
+        }
+
+        val outIdx = if (lower.startsWith("outputs/")) 0 else lower.indexOf("/outputs/").let { if (it >= 0) it + 1 else -1 }
+        if (outIdx >= 0) {
+            val rel = normalized.substring(outIdx + "outputs/".length)
+            if (rel.isEmpty()) return null
+            return Pair("outputs", rel)
+        }
+
+        return null
+    }
+
+    private fun runBackupImport(uri: Uri) {
+        Toast.makeText(this, "正在解析并导入备份包，请稍候…", Toast.LENGTH_SHORT).show()
+        Thread {
+            val dataRoot = NodeRuntime.dataDir(applicationContext).apply { mkdirs() }
+            val outputsRoot = NodeRuntime.outputsDir(applicationContext).apply { mkdirs() }
+            var dataCount = 0
+            var outputsCount = 0
+            var backedUp = false
+
+            try {
+                // 先检查是否存在有效 data/ 或 outputs/ 条目，避免空包触发备份
+                val inputStream = contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("无法读取所选 ZIP 文件")
+
+                val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+                val backupDir = File(filesDir, "data-backup-$stamp")
+
+                ZipInputStream(BufferedInputStream(inputStream)).use { zis ->
+                    var entry: ZipEntry? = zis.nextEntry
+                    val buffer = ByteArray(32 * 1024)
+                    while (entry != null) {
+                        val target = extractBackupTarget(entry.name)
+                        if (target != null && !entry.isDirectory) {
+                            val (bucket, rel) = target
+                            if (!backedUp && bucket == "data" && dataRoot.listFiles()?.isNotEmpty() == true) {
+                                dataRoot.copyRecursively(backupDir, overwrite = true)
+                                backedUp = true
+                            }
+                            val baseDir = if (bucket == "data") dataRoot else outputsRoot
+                            val canonicalBase = baseDir.canonicalPath + File.separator
+                            val outFile = File(baseDir, rel)
+                            if (!outFile.canonicalPath.startsWith(canonicalBase)) {
+                                throw SecurityException("非法路径：${entry.name}")
+                            }
+                            outFile.parentFile?.mkdirs()
+                            FileOutputStream(outFile).use { fos ->
+                                BufferedOutputStream(fos).use { bos ->
+                                    var read: Int
+                                    while (zis.read(buffer).also { read = it } != -1) {
+                                        bos.write(buffer, 0, read)
+                                    }
+                                }
+                            }
+                            if (bucket == "data") dataCount += 1 else outputsCount += 1
+                        }
+                        zis.closeEntry()
+                        entry = zis.nextEntry
+                    }
+                }
+
+                runOnUiThread {
+                    if (dataCount == 0 && outputsCount == 0) {
+                        Toast.makeText(
+                            this@MainActivity,
+                            "未在 ZIP 中找到 data/ 或 outputs/ 目录，请确认备份格式",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                        return@runOnUiThread
+                    }
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("备份导入完成")
+                        .setMessage("已导入 data 文件 $dataCount 个、outputs 文件 $outputsCount 个。\n需要重启应用以重新加载新数据。")
+                        .setCancelable(false)
+                        .setPositiveButton("立即重启生效") { _, _ ->
+                            restartApp()
+                        }
+                        .setNegativeButton("稍后手动重启", null)
+                        .show()
+                }
+            } catch (t: Throwable) {
+                runOnUiThread {
+                    Toast.makeText(this@MainActivity, "导入失败：${t.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun runBackupExport() {
+        Toast.makeText(this, "正在打包 data/ 与 outputs/，请稍候…", Toast.LENGTH_SHORT).show()
+        Thread {
+            val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
+            val filename = "nai-atelier-backup-$stamp.zip"
+            val dataRoot = NodeRuntime.dataDir(applicationContext)
+            val outputsRoot = NodeRuntime.outputsDir(applicationContext)
+
+            fun writeZipTo(output: OutputStream): Int {
+                var count = 0
+                val buffer = ByteArray(32 * 1024)
+                ZipOutputStream(BufferedOutputStream(output)).use { zos ->
+                    fun addTree(root: File, prefix: String) {
+                        if (!root.exists()) return
+                        root.walkTopDown().filter { it.isFile }.forEach { file ->
+                            val rel = file.relativeTo(root).path.replace(File.separatorChar, '/')
+                            if (prefix == "data" && rel.equals("jobs.json", ignoreCase = true)) return@forEach
+                            zos.putNextEntry(ZipEntry("$prefix/$rel"))
+                            FileInputStream(file).use { fis ->
+                                var read: Int
+                                while (fis.read(buffer).also { read = it } != -1) {
+                                    zos.write(buffer, 0, read)
+                                }
+                            }
+                            zos.closeEntry()
+                            count += 1
+                        }
+                    }
+                    addTree(dataRoot, "data")
+                    addTree(outputsRoot, "outputs")
+                }
+                return count
+            }
+
+            try {
+                val count: Int
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val values = ContentValues().apply {
+                        put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
+                        put(MediaStore.MediaColumns.MIME_TYPE, "application/zip")
+                        put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/NAI-Atelier")
+                    }
+                    val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        ?: throw IllegalStateException("无法创建导出文件")
+                    count = contentResolver.openOutputStream(uri)?.use { writeZipTo(it) }
+                        ?: throw IllegalStateException("无法打开导出流")
+                } else {
+                    val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "NAI-Atelier")
+                    dir.mkdirs()
+                    count = FileOutputStream(File(dir, filename)).use { writeZipTo(it) }
+                }
+
+                runOnUiThread {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "已导出 $count 个文件到下载 NAI-Atelier/$filename",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            } catch (t: Throwable) {
+                runOnUiThread {
+                    Toast.makeText(this@MainActivity, "导出失败：${t.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun restartApp() {
+        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        }
+        if (launchIntent != null) {
+            startActivity(launchIntent)
+        }
+        stopService(Intent(this, NodeService::class.java))
+        finishAffinity()
+        exitProcess(0)
+    }
+
     inner class AndroidBridge {
         @JavascriptInterface
         fun saveBase64File(filename: String, mimeType: String, base64Data: String) {
@@ -434,6 +676,27 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }.start()
+        }
+
+        @JavascriptInterface
+        fun setSystemBarTheme(isLight: Boolean, bgHex: String) {
+            runOnUiThread {
+                applySystemBarAppearance(isLight, bgHex)
+            }
+        }
+
+        @JavascriptInterface
+        fun importBackupZip() {
+            runOnUiThread {
+                importZipLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+            }
+        }
+
+        @JavascriptInterface
+        fun exportBackupZip() {
+            runOnUiThread {
+                runBackupExport()
+            }
         }
     }
 }
